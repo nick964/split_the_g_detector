@@ -1,103 +1,181 @@
 "use client";
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
-import { Beer } from 'lucide-react';
 
-// Replace with your Mapbox access token
 mapboxgl.accessToken = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
+
+const SOURCE_ID = 'bars';
+
+function barsToGeoJSON(bars) {
+  return {
+    type: 'FeatureCollection',
+    features: (bars || [])
+      .filter((bar) => typeof bar.latitude === 'number' && typeof bar.longitude === 'number')
+      .map((bar) => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [bar.longitude, bar.latitude] },
+        properties: {
+          id: bar.id,
+          name: bar.name || 'Unknown Bar',
+          address: bar.formattedAddress || '',
+        },
+      })),
+  };
+}
 
 export function BarMap({ bars, onBarSelect, selectedBarId }) {
   const mapContainer = useRef(null);
   const map = useRef(null);
-  const markersRef = useRef([]);
-  const [selectedBar, setSelectedBar] = useState(null);
+  const dataRef = useRef(barsToGeoJSON(bars));
+  const onBarSelectRef = useRef(onBarSelect);
+  const popupRef = useRef(null);
+  const hasFitBounds = useRef(false);
+
+  useEffect(() => {
+    onBarSelectRef.current = onBarSelect;
+  }, [onBarSelect]);
 
   useEffect(() => {
     if (!mapContainer.current) return;
 
-    // Initialize map
-    map.current = new mapboxgl.Map({
+    const m = new mapboxgl.Map({
       container: mapContainer.current,
-      style: 'mapbox://styles/mapbox/standard',
-      center: [-6.2603, 53.3498], // Dublin coordinates
-      zoom: 12
+      // streets-v12 is a flat 2D style — far cheaper to render on mobile than the 3D "standard" style
+      style: 'mapbox://styles/mapbox/streets-v12',
+      center: [-6.2603, 53.3498], // Dublin
+      zoom: 12,
+      // Require two fingers to pan on touch devices so the map doesn't trap page scrolling
+      cooperativeGestures: true,
+      attributionControl: { compact: true },
+    });
+    map.current = m;
+
+    m.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
+
+    m.on('load', () => {
+      m.addSource(SOURCE_ID, {
+        type: 'geojson',
+        data: dataRef.current,
+        cluster: true,
+        clusterMaxZoom: 14,
+        clusterRadius: 50,
+      });
+
+      m.addLayer({
+        id: 'clusters',
+        type: 'circle',
+        source: SOURCE_ID,
+        filter: ['has', 'point_count'],
+        paint: {
+          'circle-color': '#FFC107',
+          'circle-radius': ['step', ['get', 'point_count'], 16, 10, 20, 50, 26],
+          'circle-stroke-width': 3,
+          'circle-stroke-color': '#1a0f07',
+        },
+      });
+
+      m.addLayer({
+        id: 'cluster-count',
+        type: 'symbol',
+        source: SOURCE_ID,
+        filter: ['has', 'point_count'],
+        layout: {
+          'text-field': ['get', 'point_count_abbreviated'],
+          'text-font': ['DIN Pro Bold', 'Arial Unicode MS Bold'],
+          'text-size': 13,
+        },
+        paint: { 'text-color': '#1a0f07' },
+      });
+
+      m.addLayer({
+        id: 'unclustered-point',
+        type: 'circle',
+        source: SOURCE_ID,
+        filter: ['!', ['has', 'point_count']],
+        paint: {
+          'circle-color': '#1a0f07',
+          'circle-radius': 9,
+          'circle-stroke-width': 3,
+          'circle-stroke-color': '#FFC107',
+        },
+      });
+
+      // Tapping a cluster zooms in to expand it
+      m.on('click', 'clusters', (e) => {
+        const features = m.queryRenderedFeatures(e.point, { layers: ['clusters'] });
+        const clusterId = features[0].properties.cluster_id;
+        m.getSource(SOURCE_ID).getClusterExpansionZoom(clusterId, (err, zoom) => {
+          if (err) return;
+          m.easeTo({ center: features[0].geometry.coordinates, zoom });
+        });
+      });
+
+      // Tapping a bar opens a popup with a "View Wall" button
+      m.on('click', 'unclustered-point', (e) => {
+        const feature = e.features[0];
+        const { id, name, address } = feature.properties;
+        const coordinates = feature.geometry.coordinates.slice();
+
+        const node = document.createElement('div');
+        node.className = 'p-2';
+        const title = document.createElement('h3');
+        title.className = 'font-bold text-gray-900';
+        title.textContent = name;
+        node.appendChild(title);
+        if (address) {
+          const addr = document.createElement('p');
+          addr.className = 'text-sm text-gray-600';
+          addr.textContent = address;
+          node.appendChild(addr);
+        }
+        const btn = document.createElement('button');
+        btn.className = 'bar-popup-btn';
+        btn.textContent = 'View Wall';
+        btn.addEventListener('click', () => {
+          popupRef.current?.remove();
+          onBarSelectRef.current?.(id);
+        });
+        node.appendChild(btn);
+
+        popupRef.current?.remove();
+        popupRef.current = new mapboxgl.Popup({ offset: 12, maxWidth: '260px' })
+          .setLngLat(coordinates)
+          .setDOMContent(node)
+          .addTo(m);
+      });
+
+      ['clusters', 'unclustered-point'].forEach((layer) => {
+        m.on('mouseenter', layer, () => { m.getCanvas().style.cursor = 'pointer'; });
+        m.on('mouseleave', layer, () => { m.getCanvas().style.cursor = ''; });
+      });
     });
 
-    // Add navigation controls
-    map.current.addControl(new mapboxgl.NavigationControl(), 'top-right');
-
-    // Cleanup
     return () => {
-      if (map.current) {
-        map.current.remove();
-      }
+      popupRef.current?.remove();
+      m.remove();
+      map.current = null;
     };
   }, []);
 
+  // Push new bar data into the existing source instead of rebuilding markers
   useEffect(() => {
-    if (!map.current || !bars) return;
+    dataRef.current = barsToGeoJSON(bars);
+    const m = map.current;
+    if (!m) return;
 
-    // Remove existing markers before adding new ones
-    markersRef.current.forEach(marker => marker.remove());
-    markersRef.current = [];
+    const source = m.getSource(SOURCE_ID);
+    if (source) source.setData(dataRef.current);
 
-    // Add markers for each bar
-    bars.forEach(bar => {
-      if (!bar.latitude || !bar.longitude) return;
-
-      // Create custom marker element
-      const el = document.createElement('div');
-      el.className = 'custom-marker';
-      el.innerHTML = `<div class="marker-content"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFC107" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/></svg></div>`;
-      
-      // Add marker to map
-      const marker = new mapboxgl.Marker(el)
-        .setLngLat([bar.longitude, bar.latitude])
-        .setPopup(
-          new mapboxgl.Popup({ offset: 25 })
-            .setHTML(`
-              <div class="p-2">
-                <h3 class="font-bold text-[#FFC107]">${bar.name}</h3>
-                <p class="text-sm text-gray-600">${bar.address || ''}</p>
-                <button 
-                  class="text-sm text-[#FFC107] hover:text-[#ffd454] mt-2 inline-block cursor-pointer"
-                  onclick="window.handleBarSelect('${bar.id}')"
-                >
-                  View Wall
-                </button>
-              </div>
-            `)
-        )
-        .addTo(map.current);
-
-      markersRef.current.push(marker);
-    });
-
-    // Fit bounds to show all markers
-    if (bars.length > 0) {
+    const features = dataRef.current.features;
+    if (features.length > 0 && !hasFitBounds.current) {
+      hasFitBounds.current = true;
       const bounds = new mapboxgl.LngLatBounds();
-      bars.forEach(bar => {
-        if (bar.latitude && bar.longitude) {
-          bounds.extend([bar.longitude, bar.latitude]);
-        }
-      });
-      map.current.fitBounds(bounds, { padding: 50 });
+      features.forEach((f) => bounds.extend(f.geometry.coordinates));
+      m.fitBounds(bounds, { padding: 48, maxZoom: 15, duration: 0 });
     }
-
-    // Add global handler for bar selection
-    window.handleBarSelect = (barId) => {
-      if (onBarSelect) {
-        onBarSelect(barId);
-      }
-    };
-
-    // Cleanup global handler
-    return () => {
-      delete window.handleBarSelect;
-    };
-  }, [bars, onBarSelect]);
+  }, [bars]);
 
   useEffect(() => {
     if (!map.current || !selectedBarId) return;
@@ -114,32 +192,33 @@ export function BarMap({ bars, onBarSelect, selectedBarId }) {
   }, [selectedBarId, bars]);
 
   return (
-    <div className="w-full h-[400px] rounded-lg overflow-hidden shadow-lg">
+    <div className="w-full h-full">
       <div ref={mapContainer} className="w-full h-full" />
       <style jsx global>{`
-        .custom-marker {
-          cursor: pointer;
-          width: 40px;
-          height: 40px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-        }
-        .marker-content {
-          background: rgba(0, 0, 0, 0.8);
-          border-radius: 50%;
-          padding: 8px;
-          box-shadow: 0 0 10px rgba(255, 193, 7, 0.3);
-        }
         .mapboxgl-popup-content {
           background: white;
           border-radius: 8px;
-          box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+          box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
         }
         .mapboxgl-popup-tip {
           border-top-color: white;
         }
+        .bar-popup-btn {
+          display: block;
+          width: 100%;
+          margin-top: 8px;
+          padding: 6px 12px;
+          background: #ffc107;
+          color: #1a0f07;
+          font-weight: 600;
+          font-size: 0.875rem;
+          border-radius: 8px;
+          cursor: pointer;
+        }
+        .bar-popup-btn:hover {
+          background: #ffd454;
+        }
       `}</style>
     </div>
   );
-} 
+}

@@ -4,7 +4,7 @@ import { useSession } from "next-auth/react";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
-import { Beer, MapPin, Clock, Trophy, User, Star, Search, Loader2, Navigation, Hash, Phone, Globe } from "lucide-react";
+import { Beer, MapPin, Clock, Trophy, User, Star, Search, Loader2, Navigation, Hash, Phone, Globe, X } from "lucide-react";
 import { signIn } from "next-auth/react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
@@ -15,7 +15,20 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/use-toast";
 import Image from "next/image";
 import { Input } from "@/components/ui/input";
-import { BarMap } from "@/app/components/BarMap"; 
+import dynamic from "next/dynamic";
+
+// Load mapbox-gl (~large bundle) in its own chunk after the page renders
+const BarMap = dynamic(
+  () => import("@/app/components/BarMap").then((mod) => mod.BarMap),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="w-full h-full flex items-center justify-center bg-gray-100">
+        <Loader2 className="h-8 w-8 animate-spin text-[#FFC107]" />
+      </div>
+    ),
+  }
+);
 import {
   Dialog,
   DialogContent,
@@ -422,7 +435,7 @@ function BarWallContent() {
     }
   };
 
-  if (status === "loading" || loadingBars) {
+  if (status === "loading") {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="flex flex-col items-center">
@@ -434,311 +447,298 @@ function BarWallContent() {
   }
 
   return (
-    <div className="container mx-auto px-4 py-8 max-w-4xl">
-      <div className="mb-8 text-center">
-        <h1 className="text-3xl font-bold mb-4 flex items-center justify-center gap-2">
-          <Beer className="h-8 w-8 text-[#FFC107]" />
-          Guinness Bars - Wall of Fame
+    <div className="container mx-auto px-4 py-8 max-w-6xl">
+
+      {/* Header */}
+      <div className="mb-6 text-center">
+        <h1 className="text-4xl font-bold mb-2 flex items-center justify-center gap-3">
+          <Beer className="h-9 w-9 text-[#FFC107]" />
+          Wall of Fame
         </h1>
-        <p className="text-gray-600 mb-6">
-          Check out the best Guinness splits at your favorite bars!
+        <p className="text-gray-500">
+          The best Guinness splits at bars around the world{availableBars.length > 0 && ` · ${availableBars.length} bars`}
         </p>
       </div>
 
-      {/* Map Section */}
-      <div className="mb-12">
-        <h2 className="text-3xl font-bold text-center mb-6 font-serif flex items-center justify-center gap-2" style={{
-          background: "linear-gradient(45deg, #FFC107, #FFD700)",
-          WebkitBackgroundClip: "text",
-          WebkitTextFillColor: "transparent",
-          textShadow: "2px 2px 4px rgba(0,0,0,0.1)",
-          letterSpacing: "0.05em"
-        }}>
-          Guinnesses Around the World
-          <span className="text-2xl" style={{ WebkitTextFillColor: "initial" }}>🌍</span>
-        </h2>
-
-        <div className="h-[400px] rounded-lg overflow-hidden border border-gray-200 mb-6">
-          <BarMap
-            bars={availableBars}
-            onBarSelect={handleBarChange}
-            selectedBarId={selectedBar?.id}
-          />
-        </div>
-
-        {/* Bar Selection */}
-        <div className="max-w-md mx-auto mb-8">
-          <label htmlFor="barSearch" className="block text-sm font-medium text-gray-700 mb-1">
-            Search for a Bar
-          </label>
-          <div className="relative flex gap-2">
-            <div className="relative flex-1">
-              <Input
-                id="barSearch"
-                type="text"
-                placeholder="Type to search bars..."
-                value={searchValue}
-                onChange={handleSearchInputChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-[#FFC107] focus:border-[#FFC107]"
-              />
-              <Search className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-            </div>
-          </div>
-
-          {/* Search Results */}
-          {searchValue && (
-            <div className="mt-4">
-              {filteredBars.length > 0 ? (
-                <div className="space-y-2">
-                  {filteredBars.map(bar => (
-                    <div
-                      key={bar.id}
-                      className={`p-3 rounded-lg border cursor-pointer transition-colors ${
-                        selectedBar?.id === bar.id 
-                          ? 'bg-[#FFC107] border-[#FFC107] hover:bg-[#ffd454]' 
-                          : 'bg-white border-gray-200 hover:bg-gray-50'
-                      }`}
-                      onClick={() => handleBarChange(bar.id)}
-                    >
-                      <div className="flex items-center gap-2">
-                        <MapPin className="h-4 w-4 text-gray-500" />
-                        <div>
-                          <div className="font-medium">{bar.name}</div>
-                          {bar.formattedAddress && (
-                            <div className="text-sm text-gray-500">{bar.formattedAddress}</div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-gray-500 text-sm mt-2">
-                  No bars found matching "{searchValue}"
-                </div>
-              )}
-            </div>
-          )}
-          
-          {!searchValue && availableBars.length === 0 && (
-            <div className="text-amber-600 text-sm mt-2">
-              No bars found in the database. Add your pour to a bar to see it here!
-            </div>
-          )}
-
-          {/* Add Bar Section */}
-          <div className="mt-8 p-4 bg-gray-50 rounded-lg border border-gray-200">
-            <h3 className="text-lg font-semibold mb-2">Can't Find Your Bar?</h3>
-            <p className="text-gray-600 mb-4">
-              If you don't see your favorite bar in the search results, you can add it to our database. 
-              This will help other Guinness enthusiasts find and rate their pours at your local spot.
-            </p>
-            <Button
-              variant="outline"
-              className="flex items-center gap-2 bg-white hover:bg-gray-50"
-              onClick={() => setIsAddBarOpen(true)}
-            >
-              <MapPin className="h-4 w-4" />
-              Add Your Bar
-            </Button>
-          </div>
-        </div>
-
-        {/* Add Bar Search Interface */}
-        {isAddBarOpen && (
-          <div className="p-4 bg-white rounded-lg shadow-lg border border-gray-200">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold">Add New Bar</h3>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setIsAddBarOpen(false);
-                  setAddBarSearchQuery('');
-                  setAddBarResults([]);
-                  setSelectedBarToAdd(null);
-                }}
-              >
-                ✕
-              </Button>
-            </div>
-            
-            <div className="relative mb-4">
-              <Input
-                value={addBarSearchQuery}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  setAddBarSearchQuery(value);
-                  handleAddBarSearch(value);
-                }}
-                placeholder="Search for a bar..."
-                className="pl-10"
-              />
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
-              {isSearching && (
-                <Loader2 className="absolute right-3 top-2.5 h-4 w-4 animate-spin text-gray-400" />
-              )}
-            </div>
-
-            {/* Search Results */}
-            {addBarResults.length > 0 && (
-              <div className="max-h-60 overflow-auto rounded-md border bg-white shadow-lg">
-                {addBarResults.map((bar) => (
-                  <div
-                    key={bar.id}
-                    onClick={() => setSelectedBarToAdd(bar)}
-                    className={`flex items-center gap-2 px-4 py-2 hover:bg-gray-100 cursor-pointer ${
-                      selectedBarToAdd?.id === bar.id ? 'bg-[#FFC107] hover:bg-[#ffd454]' : ''
-                    }`}
-                  >
-                    <MapPin className="h-4 w-4 text-gray-400 flex-shrink-0" />
-                    <div>
-                      <div className="font-medium">{bar.displayName}</div>
-                      <div className="text-sm text-gray-500">{bar.formattedAddress}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Selected Bar Details */}
-            {selectedBarToAdd && (
-              <div className="mt-4 p-4 border rounded-lg bg-gray-50">
-                <h3 className="font-semibold">{selectedBarToAdd.displayName}</h3>
-                <p className="text-sm text-gray-600">{selectedBarToAdd.formattedAddress}</p>
-                <Button
-                  className="mt-4 w-full bg-[#FFC107] text-black hover:bg-[#ffd454]"
-                  onClick={handleAddBar}
-                  disabled={isAddingBar}
-                >
-                  {isAddingBar ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Adding Bar...
-                    </>
-                  ) : (
-                    'Add Bar'
-                  )}
-                </Button>
-              </div>
-            )}
-
-            {/* No Results Message */}
-            {addBarSearchQuery && addBarSearchQuery.length >= 3 && !isSearching && addBarResults.length === 0 && (
-              <div className="text-sm text-gray-500 mt-2 text-center py-2">
-                No bars found matching "{addBarSearchQuery}"
-              </div>
-            )}
+      {/* Map — full-bleed on mobile, taller for easier navigation */}
+      <div className="relative h-[62vh] min-h-[420px] md:h-[540px] -mx-4 sm:mx-0 sm:rounded-2xl overflow-hidden border-y sm:border border-gray-200 shadow-md mb-5">
+        <BarMap
+          bars={availableBars}
+          onBarSelect={handleBarChange}
+          selectedBarId={selectedBar?.id}
+        />
+        {loadingBars && (
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 bg-white/90 rounded-full px-4 py-1.5 text-sm text-gray-600 shadow">
+            <Loader2 className="h-4 w-4 animate-spin text-[#FFC107]" />
+            Loading bars…
           </div>
         )}
       </div>
 
-      {/* Bar Information Card */}
+      {/* Search + Add Bar row */}
+      <div className="mb-6">
+        <div className="relative">
+          <div className="flex gap-2">
+            {/* Search input */}
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400 pointer-events-none" />
+              <Input
+                type="text"
+                placeholder="Search bars by name or location..."
+                value={searchValue}
+                onChange={handleSearchInputChange}
+                className="pl-10 pr-10 h-12 text-base rounded-xl border-gray-300 focus-visible:ring-[#FFC107]"
+              />
+              {searchValue && (
+                <button
+                  onClick={() => setSearchValue('')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+            {/* Add Bar – visible on sm+ */}
+            <Button
+              variant="outline"
+              className="h-12 px-4 rounded-xl shrink-0 hidden sm:flex items-center gap-2 border-gray-300 hover:border-[#FFC107] hover:text-[#FFC107]"
+              onClick={() => setIsAddBarOpen(prev => !prev)}
+            >
+              <MapPin className="h-4 w-4" />
+              Add a Bar
+            </Button>
+          </div>
+
+          {/* Dropdown results */}
+          {searchValue && (
+            <div className="absolute top-full left-0 right-0 z-20 mt-1 bg-white rounded-xl border border-gray-200 shadow-xl overflow-hidden">
+              {filteredBars.length > 0 ? (
+                filteredBars.map(bar => (
+                  <button
+                    key={bar.id}
+                    className={`w-full flex items-center gap-3 px-4 py-3 text-left transition-colors border-l-4 ${
+                      selectedBar?.id === bar.id
+                        ? 'bg-amber-50 border-[#FFC107]'
+                        : 'hover:bg-gray-50 border-transparent'
+                    }`}
+                    onClick={() => handleBarChange(bar.id)}
+                  >
+                    <MapPin className="h-4 w-4 text-[#FFC107] shrink-0" />
+                    <div className="min-w-0">
+                      <div className="font-medium text-gray-900 truncate">{bar.name}</div>
+                      {bar.formattedAddress && (
+                        <div className="text-sm text-gray-500 truncate">{bar.formattedAddress}</div>
+                      )}
+                    </div>
+                  </button>
+                ))
+              ) : (
+                <div className="px-4 py-4 text-sm text-gray-500 text-center">
+                  No bars found matching &quot;{searchValue}&quot;
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Mobile: Add Bar button */}
+        <div className="mt-2 sm:hidden">
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full flex items-center justify-center gap-2 text-gray-600 rounded-xl"
+            onClick={() => setIsAddBarOpen(prev => !prev)}
+          >
+            <MapPin className="h-4 w-4" />
+            Can&apos;t find your bar? Add it
+          </Button>
+        </div>
+
+        {/* Currently viewing indicator */}
+        {selectedBar && !searchValue && (
+          <div className="mt-2 flex items-center gap-2 text-sm text-gray-500">
+            <span>Viewing:</span>
+            <span className="inline-flex items-center gap-1.5 bg-amber-50 text-amber-800 border border-amber-200 rounded-full px-3 py-1 font-medium">
+              <MapPin className="h-3 w-3" />
+              {selectedBar.name}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Add Bar expanded panel */}
+      {isAddBarOpen && (
+        <div className="mb-6 p-5 bg-white rounded-2xl shadow-md border border-gray-200">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-base font-semibold text-gray-900">Add a New Bar</h3>
+            <button
+              className="text-gray-400 hover:text-gray-600"
+              onClick={() => {
+                setIsAddBarOpen(false);
+                setAddBarSearchQuery('');
+                setAddBarResults([]);
+                setSelectedBarToAdd(null);
+              }}
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          <div className="relative mb-3">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
+            <Input
+              value={addBarSearchQuery}
+              onChange={(e) => {
+                const value = e.target.value;
+                setAddBarSearchQuery(value);
+                handleAddBarSearch(value);
+              }}
+              placeholder="Search for a bar to add..."
+              className="pl-9"
+            />
+            {isSearching && (
+              <Loader2 className="absolute right-3 top-2.5 h-4 w-4 animate-spin text-gray-400" />
+            )}
+          </div>
+
+          {addBarResults.length > 0 && (
+            <div className="max-h-52 overflow-auto rounded-lg border border-gray-200 bg-white">
+              {addBarResults.map((bar) => (
+                <div
+                  key={bar.id}
+                  onClick={() => setSelectedBarToAdd(bar)}
+                  className={`flex items-center gap-2 px-4 py-2.5 cursor-pointer transition-colors border-l-4 ${
+                    selectedBarToAdd?.id === bar.id
+                      ? 'bg-amber-50 border-[#FFC107]'
+                      : 'hover:bg-gray-50 border-transparent'
+                  }`}
+                >
+                  <MapPin className="h-4 w-4 text-gray-400 shrink-0" />
+                  <div>
+                    <div className="font-medium text-sm">{bar.displayName}</div>
+                    <div className="text-xs text-gray-500">{bar.formattedAddress}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {selectedBarToAdd && (
+            <div className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-xl">
+              <div className="font-medium text-sm text-gray-900">{selectedBarToAdd.displayName}</div>
+              <div className="text-xs text-gray-500 mb-3">{selectedBarToAdd.formattedAddress}</div>
+              <Button
+                className="w-full bg-[#FFC107] text-black hover:bg-[#ffd454] font-semibold"
+                onClick={handleAddBar}
+                disabled={isAddingBar}
+              >
+                {isAddingBar ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Adding Bar...
+                  </>
+                ) : (
+                  'Confirm & Add Bar'
+                )}
+              </Button>
+            </div>
+          )}
+
+          {addBarSearchQuery && addBarSearchQuery.length >= 3 && !isSearching && addBarResults.length === 0 && (
+            <div className="text-sm text-gray-500 text-center py-3">
+              No bars found for &quot;{addBarSearchQuery}&quot;
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Bar Info Card */}
       {selectedBar && (
         <div className="mb-8">
-          <Card className="overflow-hidden border-[#FFC107] border">
-            <div className="flex flex-col md:flex-row">
-              {/* Bar Photo */}
-              <div className="md:w-1/3 relative h-48 md:h-auto bg-gray-100">
+          <Card className="overflow-hidden border-0 shadow-md rounded-2xl">
+            <div className="flex flex-col sm:flex-row">
+              <div className="sm:w-1/3 relative h-48 sm:h-auto bg-gray-100 shrink-0">
                 {barPhoto ? (
-                  <img 
-                    src={barPhoto} 
-                    alt={selectedBar.name} 
+                  <img
+                    src={barPhoto}
+                    alt={selectedBar.name}
                     className="w-full h-full object-cover"
-                    onError={(e) => {
-                      console.log("Bar photo failed to load");
-                      e.target.src = '/placeholder-bar.jpg';
-                    }}
+                    onError={(e) => { e.target.src = '/placeholder-bar.jpg'; }}
                   />
                 ) : (
-                  <div className="flex items-center justify-center h-full bg-gray-200">
-                    <Beer className="h-20 w-20 text-gray-400" />
+                  <div className="flex items-center justify-center h-full bg-gray-900">
+                    <Beer className="h-20 w-20 text-[#FFC107] opacity-30" />
                   </div>
                 )}
               </div>
-              
-              {/* Bar Details */}
-              <div className="p-6 md:w-2/3">
-                <h3 className="text-2xl font-bold mb-4">{selectedBar.name}</h3>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <p className="flex items-center mb-2">
-                      <MapPin className="h-5 w-5 mr-2 text-red-500" />
-                      <span className="font-semibold mr-2">Address:</span> 
-                      {selectedBar.formattedAddress || "No address available"}
-                    </p>
-                    
-                  </div>
-                  
-                  <div>
-                    <div className="flex items-center mb-2">
-                      <Hash className="h-5 w-5 mr-2 text-green-500" />
-                      <span className="font-semibold mr-2">Pour Count:</span>
-                      <Badge className="bg-[#FFC107] text-black">{barResults.length}</Badge>
-                    </div>
-                    
-                    {selectedBar.phone && (
-                      <div className="flex items-center mb-2">
-                        <Phone className="h-5 w-5 mr-2 text-gray-500" />
-                        <span className="font-semibold mr-2">Phone:</span>
-                        {selectedBar.phone}
-                      </div>
-                    )}
-                  </div>
+              <div className="p-5 sm:w-2/3">
+                <div className="flex items-start justify-between mb-3 gap-2">
+                  <h3 className="text-xl font-bold text-gray-900">{selectedBar.name}</h3>
+                  <Badge className="bg-[#FFC107] text-black font-semibold shrink-0">
+                    {loading ? '…' : barResults.length} pours
+                  </Badge>
                 </div>
-                
-                {selectedBar.website && (
-                  <a 
-                    href={selectedBar.website} 
-                    target="_blank" 
-                    rel="noopener noreferrer" 
-                    className="inline-flex items-center mt-4 text-blue-600 hover:underline"
-                  >
-                    <Globe className="h-4 w-4 mr-1" /> Visit Website
-                  </a>
-                )}
+                <div className="space-y-2 text-sm text-gray-600">
+                  {selectedBar.formattedAddress && (
+                    <p className="flex items-start gap-2">
+                      <MapPin className="h-4 w-4 text-red-400 mt-0.5 shrink-0" />
+                      {selectedBar.formattedAddress}
+                    </p>
+                  )}
+                  {selectedBar.phone && (
+                    <p className="flex items-center gap-2">
+                      <Phone className="h-4 w-4 text-gray-400 shrink-0" />
+                      {selectedBar.phone}
+                    </p>
+                  )}
+                  {selectedBar.website && (
+                    <a
+                      href={selectedBar.website}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-2 text-blue-600 hover:underline"
+                    >
+                      <Globe className="h-4 w-4 shrink-0" />
+                      Visit Website
+                    </a>
+                  )}
+                </div>
               </div>
             </div>
           </Card>
         </div>
       )}
 
-      {/* Brick Wall Background */}
-      <div className="relative p-6 rounded-lg" style={{
+      {/* Brick Wall */}
+      <div className="relative p-6 rounded-2xl" style={{
         backgroundImage: "url('https://www.transparenttextures.com/patterns/brick-wall.png')",
         backgroundColor: "#8B4513",
         boxShadow: "inset 0 0 15px rgba(0,0,0,0.5)"
       }}>
-        <div className="absolute top-0 left-0 w-full h-full bg-black opacity-10 rounded-lg"></div>
-        
+        <div className="absolute inset-0 bg-black opacity-10 rounded-2xl pointer-events-none" />
+
         {/* Bar Name Sign */}
         {selectedBar && (
           <div className="relative mb-8 mx-auto w-fit p-6 bg-[#2e1a0e] text-[#FFC107] border-4 border-[#8B4513] rounded shadow-lg transform -rotate-1" style={{
             boxShadow: "0 4px 8px rgba(0,0,0,0.5)"
           }}>
-            <h2 className="text-3xl font-bold text-center font-serif tracking-wide" style={{
+            <h2 className="text-2xl md:text-3xl font-bold text-center font-serif tracking-wide" style={{
               textShadow: "2px 2px 4px rgba(0,0,0,0.3)",
               fontFamily: "Playfair Display, Georgia, serif",
               letterSpacing: "0.05em"
             }}>
               {selectedBar.name}
             </h2>
-            <div className="absolute -top-3 -left-3 w-6 h-6 rounded-full bg-[#5c3a21] border-2 border-[#8B4513]" style={{
-              boxShadow: "2px 2px 4px rgba(0,0,0,0.2)"
-            }}></div>
-            <div className="absolute -top-3 -right-3 w-6 h-6 rounded-full bg-[#5c3a21] border-2 border-[#8B4513]" style={{
-              boxShadow: "2px 2px 4px rgba(0,0,0,0.2)"
-            }}></div>
-            {/* Decorative corners */}
-            <div className="absolute top-2 left-2 w-3 h-3 border-t-2 border-l-2 border-[#FFC107] opacity-40"></div>
-            <div className="absolute top-2 right-2 w-3 h-3 border-t-2 border-r-2 border-[#FFC107] opacity-40"></div>
-            <div className="absolute bottom-2 left-2 w-3 h-3 border-b-2 border-l-2 border-[#FFC107] opacity-40"></div>
-            <div className="absolute bottom-2 right-2 w-3 h-3 border-b-2 border-r-2 border-[#FFC107] opacity-40"></div>
+            <div className="absolute -top-3 -left-3 w-6 h-6 rounded-full bg-[#5c3a21] border-2 border-[#8B4513]" style={{ boxShadow: "2px 2px 4px rgba(0,0,0,0.2)" }} />
+            <div className="absolute -top-3 -right-3 w-6 h-6 rounded-full bg-[#5c3a21] border-2 border-[#8B4513]" style={{ boxShadow: "2px 2px 4px rgba(0,0,0,0.2)" }} />
+            <div className="absolute top-2 left-2 w-3 h-3 border-t-2 border-l-2 border-[#FFC107] opacity-40" />
+            <div className="absolute top-2 right-2 w-3 h-3 border-t-2 border-r-2 border-[#FFC107] opacity-40" />
+            <div className="absolute bottom-2 left-2 w-3 h-3 border-b-2 border-l-2 border-[#FFC107] opacity-40" />
+            <div className="absolute bottom-2 right-2 w-3 h-3 border-b-2 border-r-2 border-[#FFC107] opacity-40" />
           </div>
         )}
-        
-        {/* Loading State */}
+
+        {/* Loading */}
         {loading && (
           <div className="flex justify-center items-center py-12">
             <div className="flex flex-col items-center">
@@ -747,98 +747,82 @@ function BarWallContent() {
             </div>
           </div>
         )}
-        
-        {/* Results Grid */}
+
+        {/* Pour Grid */}
         {!loading && barResults.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 relative">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 relative">
             {barResults.map((result) => (
-              <Card key={result.id} 
-                className="bg-[#2e1a0e] border-0 transform hover:-translate-y-1 transition-all duration-300" 
-                style={{
-                  boxShadow: "0 8px 16px rgba(0,0,0,0.4)"
-              }}>
+              <Card
+                key={result.id}
+                className="bg-[#2e1a0e] border-0 transform hover:-translate-y-1 transition-all duration-300 cursor-pointer"
+                style={{ boxShadow: "0 8px 16px rgba(0,0,0,0.4)" }}
+                onClick={() => handlePourClick(result)}
+              >
                 <CardHeader className="pb-2">
                   <CardTitle className="text-xl flex justify-between items-center text-[#FFC107]">
-                    <span className="flex items-center">
-                      <Trophy className={`h-5 w-5 mr-2 ${
-                        result.letterGrade === "A+" ? "text-yellow-500" : 
-                        result.letterGrade?.startsWith("A") ? "text-yellow-400" : 
-                        result.letterGrade?.startsWith("B") ? "text-blue-500" : 
+                    <span className="flex items-center min-w-0">
+                      <Trophy className={`h-5 w-5 mr-2 shrink-0 ${
+                        result.letterGrade === "A+" ? "text-yellow-500" :
+                        result.letterGrade?.startsWith("A") ? "text-yellow-400" :
+                        result.letterGrade?.startsWith("B") ? "text-blue-500" :
                         "text-gray-500"
                       }`} />
-                      {result.userName || "Anonymous"}
+                      <span className="truncate">{result.userName || "Anonymous"}</span>
                     </span>
-                    {/* Enhanced Letter Grade Display */}
-                    <div className="relative w-16 h-16 flex items-center justify-center">
-                      <div className="absolute inset-0 bg-[#FFC107] rounded-full transform rotate-12 opacity-20"></div>
-                      <span className="relative text-4xl font-bold font-serif z-10" style={{
-                        textShadow: "2px 2px 4px rgba(0,0,0,0.3)"
-                      }}>
+                    <div className="relative w-14 h-14 flex items-center justify-center shrink-0 ml-2">
+                      <div className="absolute inset-0 bg-[#FFC107] rounded-full transform rotate-12 opacity-20" />
+                      <span className="relative text-3xl font-bold font-serif z-10" style={{ textShadow: "2px 2px 4px rgba(0,0,0,0.3)" }}>
                         {result.letterGrade || "?"}
                       </span>
                     </div>
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="pt-0">
-                  {/* Framed Image */}
-                  <div className="relative p-3 bg-[#5c3a21] rounded-lg shadow-inner mb-4" style={{
+                  <div className="relative p-3 bg-[#5c3a21] rounded-lg shadow-inner mb-3" style={{
                     boxShadow: "inset 0 0 10px rgba(0,0,0,0.5), 0 4px 8px rgba(0,0,0,0.3)"
                   }}>
                     <div className="aspect-[3/4] overflow-hidden rounded-md" style={{
                       border: "8px solid #8B4513",
                       boxShadow: "inset 0 0 10px rgba(0,0,0,0.5)"
                     }}>
-                      <img 
-                        src={result.imageUrl || result.url || result.processedUrl || '/placeholder-guinness.jpg'} 
-                        alt="Guinness pour" 
+                      <img
+                        src={result.imageUrl || result.url || result.processedUrl || '/placeholder-guinness.jpg'}
+                        alt="Guinness pour"
                         className="w-full h-full object-cover transform hover:scale-105 transition-transform duration-300"
-                        onError={(e) => {
-                          console.log("Image failed to load:", e.target.src);
-                          e.target.src = '/placeholder-guinness.jpg';
-                        }}
+                        onError={(e) => { e.target.src = '/placeholder-guinness.jpg'; }}
                       />
                     </div>
-                    {/* Decorative Nail */}
-                    <div className="absolute -top-2 left-1/2 transform -translate-x-1/2 w-4 h-4 bg-gray-600 rounded-full" style={{
-                      boxShadow: "0 2px 4px rgba(0,0,0,0.3)"
-                    }}></div>
+                    <div className="absolute -top-2 left-1/2 -translate-x-1/2 w-4 h-4 bg-gray-600 rounded-full" style={{ boxShadow: "0 2px 4px rgba(0,0,0,0.3)" }} />
                   </div>
-                  <div className="space-y-2 text-sm text-[#FFC107]">
-                    <p className="flex items-center bg-[#1a0f07] p-2 rounded">
-                      <Star className="h-5 w-5 mr-2 text-yellow-500" />
-                      <span className="font-semibold mr-2">Score:</span> 
-                      <span className="text-lg">{(result.score * 100).toFixed(1)}%</span>
+                  <div className="space-y-1.5 text-sm text-[#FFC107]">
+                    <p className="flex items-center bg-[#1a0f07] px-3 py-1.5 rounded">
+                      <Star className="h-4 w-4 mr-2 text-yellow-500 shrink-0" />
+                      <span className="font-semibold mr-2">Score:</span>
+                      <span className="font-mono">{(result.score * 100).toFixed(1)}%</span>
                     </p>
-                    <p className="flex items-center bg-[#1a0f07] p-2 rounded">
-                      <Clock className="h-5 w-5 mr-2 text-gray-400" />
-                      <span className="font-semibold mr-2">Time:</span> 
+                    <p className="flex items-center bg-[#1a0f07] px-3 py-1.5 rounded">
+                      <Clock className="h-4 w-4 mr-2 text-gray-400 shrink-0" />
+                      <span className="font-semibold mr-2">Time:</span>
                       <span className="font-mono">{formatTime(result.time)}</span>
-                    </p>
-                    <p className="flex items-center bg-[#1a0f07] p-2 rounded">
-                      <MapPin className="h-5 w-5 mr-2 text-red-500" />
-                      <span className="font-semibold mr-2">Location:</span> 
-                      <span className="italic">{result.barLocation || selectedBar.name}</span>
                     </p>
                   </div>
                 </CardContent>
-                <CardFooter className="pt-0 text-xs text-[#FFC107] opacity-80 italic">
+                <CardFooter className="pt-0 text-xs text-[#FFC107] opacity-70 italic">
                   Poured on {formatDate(result.timestamp)}
                 </CardFooter>
               </Card>
             ))}
           </div>
         )}
-        
-        {/* Empty State - Updated to match the rustic theme */}
+
+        {/* Empty State */}
         {!loading && barResults.length === 0 && selectedBar && (
           <div className="text-center py-12 relative">
-            <div className="bg-[#2e1a0e] p-8 rounded-lg inline-block transform -rotate-1" style={{
-              boxShadow: "0 4px 8px rgba(0,0,0,0.3)"
-            }}>
-              <p className="text-[#FFC107] text-2xl font-serif mb-4">No Guinness pours recorded at {selectedBar.name} yet!</p>
-              <p className="text-[#FFC107] opacity-80 mb-6">Be the first to add your pour to the wall.</p>
+            <div className="bg-[#2e1a0e] p-8 rounded-lg inline-block transform -rotate-1" style={{ boxShadow: "0 4px 8px rgba(0,0,0,0.3)" }}>
+              <p className="text-[#FFC107] text-xl font-serif mb-3">No pours at {selectedBar.name} yet!</p>
+              <p className="text-[#FFC107] opacity-80 mb-6 text-sm">Be the first to add your pour to the wall.</p>
               <Link href="/scan">
-                <Button className="bg-[#FFC107] text-black hover:bg-[#ffd454] transform hover:scale-105 transition-all duration-300">
+                <Button className="bg-[#FFC107] text-black hover:bg-[#ffd454]">
                   Record Your Pour
                 </Button>
               </Link>
@@ -846,11 +830,11 @@ function BarWallContent() {
           </div>
         )}
       </div>
-      
-      {/* Add Your Pour Button */}
+
+      {/* Add Pour CTA */}
       <div className="mt-8 text-center">
         <Link href="/scan">
-          <Button className="bg-[#FFC107] text-black hover:bg-[#ffd454] text-lg px-6 py-2">
+          <Button className="bg-[#FFC107] text-black hover:bg-[#ffd454] text-lg px-8 py-3 rounded-xl font-semibold">
             Add Your Pour to the Wall
           </Button>
         </Link>
@@ -878,10 +862,10 @@ function BarWallContent() {
               onLoadStart={() => setImageLoading(true)}
             />
             <button
-              className="absolute top-2 right-2 bg-black bg-opacity-50 text-white rounded-full w-8 h-8 flex items-center justify-center"
+              className="absolute top-2 right-2 bg-black bg-opacity-60 hover:bg-opacity-80 text-white rounded-full w-9 h-9 flex items-center justify-center transition-colors"
               onClick={handleImageModalClose}
             >
-              ✕
+              <X className="h-4 w-4" />
             </button>
           </div>
         </div>
