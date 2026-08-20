@@ -3,15 +3,16 @@
 import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { db } from "@/lib/firebase";
-import { doc, getDoc, getDocs, deleteDoc, collection, query, where, collectionGroup } from "firebase/firestore";
+import { db, storage } from "@/lib/firebase";
+import { doc, getDoc, getDocs, deleteDoc, collection, query, where, collectionGroup, updateDoc } from "firebase/firestore";
+import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import {
   Card,
   CardHeader,
   CardTitle,
   CardContent
 } from "@/components/ui/card";
-import { Beer, Trophy, Clock, Target, ArrowRight, Trash2, Search, MapPin, Loader2 } from "lucide-react";
+import { Beer, Trophy, Clock, Target, ArrowRight, Trash2, Search, MapPin, Loader2, Camera } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import GuinnessPourModal from "../components/GuinessPourModal";
 import {
@@ -46,6 +47,40 @@ function ProfilePageContent() {
   const [isSearching, setIsSearching] = useState(false);
   const [selectedBar, setSelectedBar] = useState(null);
   const [isAddingToBar, setIsAddingToBar] = useState(false);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+
+  const handleAvatarChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      toast({ title: "Error", description: "Please select an image file.", variant: "destructive" });
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast({ title: "Error", description: "Image must be under 5 MB.", variant: "destructive" });
+      return;
+    }
+
+    setIsUploadingAvatar(true);
+    try {
+      const storageRef = ref(storage, `profilePhotos/${session.user.email}/avatar`);
+      await uploadBytes(storageRef, file);
+      const downloadURL = await getDownloadURL(storageRef);
+
+      const userDocRef = doc(db, "users", session.user.email);
+      await updateDoc(userDocRef, { image: downloadURL });
+
+      setUserData((prev) => ({ ...prev, image: downloadURL }));
+      toast({ title: "Success", description: "Profile picture updated!" });
+    } catch (error) {
+      console.error("Error updating profile picture:", error);
+      toast({ title: "Error", description: "Failed to update profile picture.", variant: "destructive" });
+    } finally {
+      setIsUploadingAvatar(false);
+      e.target.value = "";
+    }
+  };
 
   // Helper function to convert Firestore timestamp to Date
   const getDateFromTimestamp = (timestamp) => {
@@ -337,11 +372,30 @@ function ProfilePageContent() {
     <div className="max-w-6xl mx-auto px-4 py-8 space-y-8">
       {/* Profile Header */}
       <div className="bg-black text-white rounded-lg p-8 flex flex-col md:flex-row items-center gap-6">
-        <img
-          src={userData?.image}
-          alt={userData?.name}
-          className="w-24 h-24 rounded-full border-4 border-[#FFC107]"
-        />
+        {/* Clickable avatar */}
+        <label className="relative cursor-pointer group flex-shrink-0">
+          <input
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            onChange={handleAvatarChange}
+            disabled={isUploadingAvatar}
+          />
+          <img
+            src={userData?.image || "/placeholder-avatar.jpg"}
+            alt={userData?.name}
+            className="w-24 h-24 rounded-full border-4 border-[#FFC107] object-cover"
+            onError={(e) => { e.target.src = "/placeholder-avatar.jpg"; }}
+          />
+          {/* Overlay */}
+          <div className="absolute inset-0 rounded-full bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+            {isUploadingAvatar ? (
+              <Loader2 className="h-6 w-6 text-white animate-spin" />
+            ) : (
+              <Camera className="h-6 w-6 text-white" />
+            )}
+          </div>
+        </label>
         <div className="text-center md:text-left">
           <h1 className="text-3xl font-bold">{userData?.name}</h1>
           <p className="text-gray-300">{userData?.email}</p>
