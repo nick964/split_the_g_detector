@@ -1,5 +1,6 @@
-import { db } from "@/lib/firebase";
-import { doc, setDoc, getDoc } from "firebase/firestore";
+import "@/lib/firebase"; // initializes the app that getStorage() uses
+import { findUsersByEmail, isValidEmail, normalizeEmail, usersCollection } from "@/lib/users";
+import { passwordProblem } from "@/lib/password-rules";
 import { hash } from "bcryptjs";
 import { NextResponse } from "next/server";
 import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
@@ -8,7 +9,7 @@ export async function POST(req) {
   try {
     const formData = await req.formData();
     const userName = formData.get("userName");
-    const email = formData.get("email");
+    const email = normalizeEmail(formData.get("email"));
     const password = formData.get("password");
     const profilePicture = formData.get("profilePicture");
 
@@ -17,14 +18,22 @@ export async function POST(req) {
       return NextResponse.json({ message: "Missing fields" }, { status: 400 });
     }
 
+    if (!isValidEmail(email)) {
+      return NextResponse.json({ message: "Enter a valid email address" }, { status: 400 });
+    }
+
+    const problem = passwordProblem(password);
+    if (problem) {
+      return NextResponse.json({ message: problem }, { status: 400 });
+    }
+
     // Hash password before storing
     const hashedPassword = await hash(password, 10);
 
     // Check if the user already exists
-    const userDoc = doc(db, "users", email);
-    const userSnapshot = await getDoc(userDoc);
+    const existingUsers = await findUsersByEmail(email);
 
-    if (userSnapshot.exists()) {
+    if (existingUsers.length > 0) {
       return NextResponse.json(
         { message: "User already exists" },
         { status: 400 }
@@ -44,7 +53,7 @@ export async function POST(req) {
      }
 
     // Create user in Firestore
-    await setDoc(userDoc, {
+    await usersCollection().doc(email).create({
       name: userName,
       email,
       password: hashedPassword, // Store hashed password

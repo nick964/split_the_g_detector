@@ -1,10 +1,9 @@
 import NextAuth from "next-auth";
 import GoogleProvider from "next-auth/providers/google";
 import CredentialsProvider from "next-auth/providers/credentials";
-import { db } from '../../../../lib/firebase';
-import { doc, setDoc, getDoc, updateDoc } from 'firebase/firestore';
-import { compare, hash } from "bcryptjs";
+import { compare } from "bcryptjs";
 import { adminAuth } from '../../../../lib/firebase-admin';
+import { findUsersByEmail, usersCollection } from '../../../../lib/users';
 
 const handler = NextAuth({
   providers: [
@@ -21,28 +20,20 @@ const handler = NextAuth({
       async authorize(credentials) {
         const { email, password } = credentials;
         try {
-          // Fetch user from Firestore
-          const userDoc = doc(db, "users", email);
-          const userSnapshot = await getDoc(userDoc);
-
-          if (!userSnapshot.exists()) {
+          const users = await findUsersByEmail(email);
+          if (users.length === 0) {
             throw new Error("No user found with this email");
           }
 
-          const userData = userSnapshot.data();
-
-          // Compare passwords
-          const passwordMatch = await compare(password, userData.password);
-          if (!passwordMatch) {
-            throw new Error("Incorrect password");
+          // A few people have two accounts that differ only in capitalization, so
+          // use whichever one this password belongs to.
+          for (const user of users) {
+            const userData = user.data();
+            if (userData.password && (await compare(password, userData.password))) {
+              return { id: user.id, name: userData.name, email: user.id };
+            }
           }
-
-          // Return user object for session
-          return {
-            id: userData.email,
-            name: userData.name,
-            email: userData.email,
-          };
+          throw new Error("Incorrect password");
         } catch (error) {
           console.error("Login error:", error);
           throw new Error("Invalid credentials");
@@ -58,24 +49,23 @@ const handler = NextAuth({
     async signIn({ user, account, profile }) {
       try {
         // Get reference to user document
-        const userDoc = doc(db, 'users', user.email);
-        
-        
+        const userDoc = usersCollection().doc(user.email);
+
         // Check if user exists
-        const userSnapshot = await getDoc(userDoc);
+        const userSnapshot = await userDoc.get();
         
-        if (!userSnapshot.exists()) {
+        if (!userSnapshot.exists) {
           // Create new user if they don't exist
-          await setDoc(userDoc, {
+          await userDoc.set({
             name: user.name,
             email: user.email,
-            image: user.image,
+            image: user.image ?? null,
             createdAt: new Date(),
             lastSignIn: new Date(),
           });
         } else {
           // Just update the lastSignIn time for existing users
-          await updateDoc(userDoc, {
+          await userDoc.update({
             lastSignIn: new Date(),
           });
         }
