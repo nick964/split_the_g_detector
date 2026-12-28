@@ -156,6 +156,7 @@ export function BarMap({ bars, onBarSelect, selectedBarId }) {
       popupRef.current?.remove();
       m.remove();
       map.current = null;
+      hasFitBounds.current = false;
     };
   }, []);
 
@@ -181,14 +182,11 @@ export function BarMap({ bars, onBarSelect, selectedBarId }) {
     if (!map.current || !selectedBarId) return;
 
     const bar = bars?.find((b) => b.id === selectedBarId);
-    if (!bar || !bar.latitude || !bar.longitude) return;
+    if (!bar || bar.latitude == null || bar.longitude == null) return;
 
-    map.current.flyTo({
-      center: [bar.longitude, bar.latitude],
-      zoom: 14,
-      essential: true,
-      speed: 1.2,
-    });
+    // The map is opened on demand. Start on the selected pub, without
+    // animating across the world from the initial view.
+    map.current.jumpTo({ center: [bar.longitude, bar.latitude], zoom: 14 });
   }, [selectedBarId, bars]);
 
   return (

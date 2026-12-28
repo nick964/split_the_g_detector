@@ -1,410 +1,267 @@
 "use client";
 
-import { useSession } from "next-auth/react";
-import { useState, useEffect, useCallback, useMemo } from "react";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Beer, MapPin, Search, Loader2, Phone, Globe, X } from "lucide-react";
-
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Badge } from "@/components/ui/badge";
-import { toast } from "@/components/ui/use-toast";
-import PourGallery from "../components/PourGallery";
-import { Input } from "@/components/ui/input";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import {
+  Check, Copy, Dices, Expand, Globe, Loader2, Map, MapPin, Phone, Plus,
+  ScanLine, Search, Trophy, X,
+} from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { toast } from "@/components/ui/use-toast";
 import BarSearch from "../components/BarSearch";
-import { addToBarWall } from "@/lib/bar-wall";
+import PourGallery from "../components/PourGallery";
+import { addToBarWall, pickPub, wallStats } from "@/lib/bar-wall";
+import styles from "./wall.module.css";
 
-// Load mapbox-gl (~large bundle) in its own chunk after the page renders
 const BarMap = dynamic(
-  () => import("@/app/components/BarMap").then((mod) => mod.BarMap),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="w-full h-full flex items-center justify-center bg-gray-100">
-        <Loader2 className="h-8 w-8 animate-spin text-[#FFC107]" />
-      </div>
-    ),
-  }
+  () => import("../components/BarMap").then(mod => mod.BarMap),
+  { ssr: false, loading: () => <Loading /> }
 );
-function BarWallContent() {
-  const { status } = useSession();
-  const pathname = usePathname();
-  const [barResults, setBarResults] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [selectedBar, setSelectedBar] = useState(null);
-  const [availableBars, setAvailableBars] = useState([]);
-  const [loadingBars, setLoadingBars] = useState(true);
-  const [barPhoto, setBarPhoto] = useState(null);
-  const [searchValue, setSearchValue] = useState('');
-  const [isAddBarOpen, setIsAddBarOpen] = useState(false);
-  const [isAddingBar, setIsAddingBar] = useState(false);
 
-  const filteredBars = useMemo(() => {
-    const term = searchValue.trim().toLowerCase();
-    if (!term) return [];
+function Loading() {
+  return <p role="status" className="flex items-center justify-center gap-2 py-16">
+    <Loader2 className="animate-spin" size={20} /> Loading bars…
+  </p>;
+}
 
-    const matches = availableBars.filter((bar) => {
-      const nameMatch = bar.name?.toLowerCase().includes(term);
-      const addressMatch = bar.formattedAddress?.toLowerCase().includes(term);
-      return nameMatch || addressMatch;
-    });
-
-    return matches.slice(0, 10);
-  }, [searchValue, availableBars]);
-
-  // Loads a bar and its pours in a single request
-  const fetchBarDetails = useCallback(async (barId) => {
-    try {
-      setLoading(true);
-
-      const response = await fetch(`/api/bar-wall?barId=${encodeURIComponent(barId)}`);
-
-      if (response.status === 404) {
-        console.error("No bar found with ID:", barId);
-        toast({
-          title: "Error",
-          description: "Bar not found.",
-          variant: "destructive",
-        });
-        return;
-      }
-      if (!response.ok) {
-        throw new Error('Failed to load bar');
-      }
-
-      const data = await response.json();
-      setSelectedBar(data.bar);
-      setBarPhoto(data.bar.photoUrl || null);
-      setBarResults(data.pours || []);
-    } catch (error) {
-      console.error("Error fetching bar details:", error);
-      toast({
-        title: "Error",
-        description: "Failed to load bar details. Please try again.",
-        variant: "destructive",
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  // Get barId from URL or let the server pick a random bar on mount
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const barId = params.get('bar');
-
-    if (barId) {
-      fetchBarDetails(barId);
-      return;
-    }
-
-    const fetchRandomBar = async () => {
-      try {
-        setLoading(true);
-        const response = await fetch('/api/bar-wall');
-        if (!response.ok) {
-          throw new Error('Failed to load a random bar');
-        }
-
-        const data = await response.json();
-        const url = new URL(window.location);
-        url.searchParams.set('bar', data.bar.id);
-        window.history.pushState({}, '', url);
-
-        setSelectedBar(data.bar);
-        setBarPhoto(data.bar.photoUrl || null);
-        setBarResults(data.pours || []);
-      } catch (error) {
-        console.error("Error fetching random bar:", error);
-        toast({
-          title: "Error",
-          description: "Failed to load a random bar. Please try again.",
-          variant: "destructive",
-        });
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchRandomBar();
-  }, [fetchBarDetails]);
-
-  // Fetch the lightweight bar list for the map and search (CDN-cached)
-  const fetchBars = useCallback(async (bustCache = false) => {
-    try {
-      setLoadingBars(true);
-      const response = await fetch(bustCache ? `/api/bars?t=${Date.now()}` : '/api/bars');
-      if (!response.ok) {
-        throw new Error('Failed to load bars');
-      }
-      const data = await response.json();
-      setAvailableBars(data.bars || []);
-    } catch (error) {
-      console.error("Error fetching bars:", error);
-    } finally {
-      setLoadingBars(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchBars();
-  }, [fetchBars]);
-
-  const handleSearchInputChange = useCallback((e) => {
-    const value = e.target.value;
-    setSearchValue(value);
-  }, []);
-
-  const handleBarChange = useCallback((barId) => {
-    if (!barId) {
-      setSelectedBar(null);
-      setBarResults([]);
-      setSearchValue('');
-      window.history.pushState({}, '', pathname);
-      return;
-    }
-
-    setSearchValue('');
-
-    // Update URL with the selected bar ID
-    const url = new URL(window.location);
-    url.searchParams.set('bar', barId);
-    window.history.pushState({}, '', url);
-
-    // Fetch bar details + pours in one request
-    fetchBarDetails(barId);
-  }, [pathname, fetchBarDetails]);
-
-  const handleAddBar = async (place) => {
-    setIsAddingBar(true);
-    try {
-      if (!availableBars.some(bar => bar.id === place.id)) {
-        await addToBarWall(place);
-        toast({ title: "Added to Bar Wall", description: place.displayName });
-        await fetchBars(true);
-      }
-      setIsAddBarOpen(false);
-      handleBarChange(place.id);
-    } finally {
-      setIsAddingBar(false);
-    }
-  };
-
-  if (status === "loading") {
-    return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="flex flex-col items-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-[#FFC107] mb-4"></div>
-          <p className="text-[#0D3B1A] font-semibold">Loading bar data...</p>
-        </div>
-      </div>
-    );
+function PubPhoto({ bar }) {
+  const [failed, setFailed] = useState(false);
+  if (!bar.photoUrl || failed) {
+    return <div className={styles.illustration}><img src="/cheers.webp" alt="" /></div>;
   }
 
   return (
-    <div className="wrap page-pad">
-      <div className="mb-7 text-center">
-        <h1 className="page-title">Bar Wall</h1>
-        <p className="mt-3 text-stone-600">Find your local among {availableBars.length ? availableBars.length.toLocaleString() : ""} pubs and bars around the world.</p>
-      </div>
+    <Dialog>
+      <DialogTrigger className={styles.photo} aria-label={`Enlarge photo of ${bar.name}`}>
+        <img src={bar.photoUrl} alt={bar.name} onError={() => setFailed(true)} />
+        <span><Expand size={17} /></span>
+      </DialogTrigger>
+      <DialogContent className="w-[94vw] max-w-2xl rounded-xl p-4" aria-describedby={undefined}>
+        <DialogTitle className="pr-7 text-2xl">{bar.name}</DialogTitle>
+        <img className="w-full max-h-[72dvh] object-contain rounded-lg" src={bar.photoUrl} alt={bar.name} />
+      </DialogContent>
+    </Dialog>
+  );
+}
 
-      {/* Map — full-bleed on mobile, taller for easier navigation */}
-      <div className="relative h-[40vh] min-h-[280px] md:h-[390px] -mx-4 sm:mx-0 sm:rounded-2xl overflow-hidden border-y sm:border border-gray-200 shadow-md mb-5">
-        <BarMap
-          bars={availableBars}
-          onBarSelect={handleBarChange}
-          selectedBarId={selectedBar?.id}
-        />
-        {loadingBars && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 bg-white/90 rounded-full px-4 py-1.5 text-sm text-gray-600 shadow">
-            <Loader2 className="h-4 w-4 animate-spin text-[#FFC107]" />
-            Loading bars…
+function PubSpotlight({ bar, pours, stats }) {
+  const [copied, setCopied] = useState(false);
+  const { record, grades } = stats;
+  const limited = bar.pourCount > pours.length && pours.length === 100;
+  const address = bar.formattedAddress || bar.address;
+
+  useEffect(() => {
+    if (!copied) return;
+    const timeout = setTimeout(() => setCopied(false), 2200);
+    return () => clearTimeout(timeout);
+  }, [copied]);
+
+  async function copyLink() {
+    try {
+      const url = new URL("/bar-wall", window.location.origin);
+      url.searchParams.set("bar", bar.id);
+      await navigator.clipboard.writeText(url.toString());
+      setCopied(true);
+    } catch {
+      toast({ title: "Couldn’t copy the link", description: "Copy the address from your browser to share this wall." });
+    }
+  }
+
+  return (
+    <section className={styles.spotlight} aria-labelledby="pub-name">
+      <PubPhoto bar={bar} />
+      <div className={styles.details}>
+        <h2 id="pub-name" aria-live="polite">{bar.name}</h2>
+        {address && <p className={styles.address}><MapPin size={17} />{address}</p>}
+        {(bar.phone || bar.website) && (
+          <div className="flex gap-4 mt-2 text-sm">
+            {bar.phone && <span className="flex items-center gap-1"><Phone size={15} />{bar.phone}</span>}
+            {bar.website && <a href={bar.website} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 underline">
+              <Globe size={15} />Website
+            </a>}
           </div>
         )}
-      </div>
-
-      {/* Search + Add Bar row */}
-      <div className="mb-6">
-        <div className="relative">
-          <div className="flex gap-2">
-            {/* Search input */}
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400 pointer-events-none" />
-              <Input
-                type="text"
-                placeholder="Search bars by name or location..."
-                value={searchValue}
-                onChange={handleSearchInputChange}
-                className="pl-10 pr-10 h-12 text-base rounded-xl border-gray-300 focus-visible:ring-[#FFC107]"
-              />
-              {searchValue && (
-                <button
-                  onClick={() => setSearchValue('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
+        {record ? (
+          <dl className={styles.stats}>
+            <div className={styles.record}>
+              <dt><Trophy aria-hidden="true" size={30} />House record</dt>
+              <dd className="display">{(record.score * 100).toFixed(1)}%</dd>
             </div>
-            {/* Add Bar – visible on sm+ */}
-            <Button
-              variant="outline"
-              className="h-12 px-4 rounded-xl shrink-0 hidden sm:flex items-center gap-2 border-gray-300 hover:border-[#FFC107] hover:text-[#FFC107]"
-              disabled={isAddingBar} onClick={() => setIsAddBarOpen(prev => !prev)}
-            >
-              <MapPin className="h-4 w-4" />
-              Add a Bar
-            </Button>
-          </div>
-
-          {/* Dropdown results */}
-          {searchValue && (
-            <div className="absolute top-full left-0 right-0 z-20 mt-1 bg-white rounded-xl border border-gray-200 shadow-xl overflow-hidden">
-              {filteredBars.length > 0 ? (
-                filteredBars.map(bar => (
-                  <button
-                    key={bar.id}
-                    className={`w-full flex items-center gap-3 px-4 py-3 text-left transition-colors border-l-4 ${
-                      selectedBar?.id === bar.id
-                        ? 'bg-amber-50 border-[#FFC107]'
-                        : 'hover:bg-gray-50 border-transparent'
-                    }`}
-                    onClick={() => handleBarChange(bar.id)}
-                  >
-                    <MapPin className="h-4 w-4 text-[#FFC107] shrink-0" />
-                    <div className="min-w-0">
-                      <div className="font-medium text-gray-900 truncate">{bar.name}</div>
-                      {bar.formattedAddress && (
-                        <div className="text-sm text-gray-500 truncate">{bar.formattedAddress}</div>
-                      )}
-                    </div>
-                  </button>
-                ))
-              ) : (
-                <div className="px-4 py-4 text-sm text-gray-500 text-center">
-                  No bars found matching &quot;{searchValue}&quot;
-                </div>
-              )}
-            </div>
-          )}
+            <div><dt>{limited ? "Shown" : pours.length === 1 ? "Split" : "Splits"}</dt><dd className="display">{pours.length}</dd></div>
+            <div><dt>{grades === 1 ? "A grade" : "A grades"}</dt><dd className="display">{grades}</dd></div>
+          </dl>
+        ) : <p className="my-5 font-semibold">First split sets the house record.</p>}
+        <div className={styles.actions}>
+          <Link className="pub-button" href="/scan"><ScanLine size={19} />Add your split</Link>
+          <button className="pub-link" onClick={copyLink} aria-live="polite">
+            {copied ? <><Check size={17} />Copied!</> : <><Copy size={17} />Copy link</>}
+          </button>
         </div>
-
-        {/* Mobile: Add Bar button */}
-        <div className="mt-2 sm:hidden">
-          <Button
-            variant="outline"
-            size="sm"
-            className="w-full flex items-center justify-center gap-2 text-gray-600 rounded-xl"
-            disabled={isAddingBar} onClick={() => setIsAddBarOpen(prev => !prev)}
-          >
-            <MapPin className="h-4 w-4" />
-            Can&apos;t find your bar? Add it
-          </Button>
-        </div>
-
-        {/* Currently viewing indicator */}
-        {selectedBar && !searchValue && (
-          <div className="mt-2 flex items-center gap-2 text-sm text-gray-500">
-            <span>Viewing:</span>
-            <span className="inline-flex items-center gap-1.5 bg-amber-50 text-amber-800 border border-amber-200 rounded-full px-3 py-1 font-medium">
-              <MapPin className="h-3 w-3" />
-              {selectedBar.name}
-            </span>
-          </div>
-        )}
       </div>
+    </section>
+  );
+}
 
-      {/* Add Bar expanded panel */}
-      {isAddBarOpen && (
-        <div className="mb-6 p-5 bg-white rounded-2xl shadow-md border border-gray-200">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-base font-semibold text-gray-900">Add a New Bar</h3>
-            <button
-              className="text-gray-400 hover:text-gray-600"
-              aria-label="Close add bar panel"
-              disabled={isAddingBar}
-              onClick={() => setIsAddBarOpen(false)}
-            >
-              <X className="h-5 w-5" />
+function findText(text = "") {
+  return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f'’]/g, "");
+}
+
+function WallSearch({ bars, select, addBar }) {
+  const [query, setQuery] = useState("");
+  const term = findText(query.trim());
+  const results = term && bars.filter(bar => findText(bar.name).includes(term) ||
+    findText(bar.formattedAddress).includes(term)).slice(0, 10);
+
+  return (
+    <div className={styles.search} onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setQuery("");
+    }} onKeyDown={event => { if (event.key === "Escape") setQuery(""); }}>
+      <Search size={18} />
+      <input aria-label="Search bars by name or location" value={query} onChange={e => setQuery(e.target.value)}
+        placeholder={bars.length ? `Search ${bars.length.toLocaleString("en-US")} bars` : "Find a pub"} />
+      {query && <button aria-label="Clear search" onClick={() => setQuery("")}><X size={17} /></button>}
+      {term && (
+        <div className={styles.results} onMouseDown={event => event.preventDefault()}>
+          {results.length ? results.map(bar => (
+            <button key={bar.id} onClick={() => { setQuery(""); select(bar.id); }}>
+              <MapPin size={17} />
+              <span className="min-w-0"><strong className="block truncate">{bar.name}</strong>
+                <span className="block truncate text-sm text-stone-600">{bar.formattedAddress}</span>
+              </span>
             </button>
-          </div>
-          <BarSearch onConfirm={handleAddBar} busy={isAddingBar} actionLabel="Add or open bar" />
+          )) : <button onClick={() => { setQuery(""); addBar(); }}><Plus size={17} />No match. Add a bar</button>}
         </div>
-      )}
-
-      {/* Bar Info Card */}
-      {selectedBar && (
-        <div className="mb-8">
-          <Card className="overflow-hidden border-0 shadow-md rounded-2xl">
-            <div className="flex flex-col sm:flex-row">
-              <div className="sm:w-1/3 relative h-48 sm:h-auto bg-gray-100 shrink-0">
-                {barPhoto ? (
-                  <img
-                    src={barPhoto}
-                    alt={selectedBar.name}
-                    className="w-full h-full object-cover"
-                    onError={() => setBarPhoto(null)}
-                  />
-                ) : (
-                  <div className="flex items-center justify-center h-full bg-amber-100">
-                    <Beer className="h-20 w-20 text-[#FFC107] opacity-30" />
-                  </div>
-                )}
-              </div>
-              <div className="p-5 sm:w-2/3">
-                <div className="flex items-start justify-between mb-3 gap-2">
-                  <h3 className="text-xl font-bold text-gray-900">{selectedBar.name}</h3>
-                  <Badge className="bg-[#FFC107] text-black font-semibold shrink-0">
-                    {loading ? '…' : barResults.length} pours
-                  </Badge>
-                </div>
-                <div className="space-y-2 text-sm text-gray-600">
-                  {selectedBar.formattedAddress && (
-                    <p className="flex items-start gap-2">
-                      <MapPin className="h-4 w-4 text-red-400 mt-0.5 shrink-0" />
-                      {selectedBar.formattedAddress}
-                    </p>
-                  )}
-                  {selectedBar.phone && (
-                    <p className="flex items-center gap-2">
-                      <Phone className="h-4 w-4 text-gray-400 shrink-0" />
-                      {selectedBar.phone}
-                    </p>
-                  )}
-                  {selectedBar.website && (
-                    <a
-                      href={selectedBar.website}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-2 text-blue-600 hover:underline"
-                    >
-                      <Globe className="h-4 w-4 shrink-0" />
-                      Visit Website
-                    </a>
-                  )}
-                </div>
-              </div>
-            </div>
-          </Card>
-        </div>
-      )}
-
-      {loading ? (
-        <p role="status" className="py-8 text-center">Loading splits…</p>
-      ) : (
-        <>
-          {barResults.length > 0 ? <PourGallery pours={barResults} /> : selectedBar && (
-            <h2 className="text-center text-2xl">Be the first to split the G at {selectedBar.name}.</h2>
-          )}
-          <Link href="/scan" className="pub-button mx-auto mt-8">Add your split</Link>
-        </>
       )}
     </div>
   );
 }
 
+function setBarUrl(id, replace = false) {
+  const url = new URL(window.location.href);
+  if (url.searchParams.get("bar") === id) return;
+  url.searchParams.set("bar", id);
+  if (replace) window.history.replaceState(null, "", url);
+  else window.history.pushState(null, "", url);
+}
+
+function BarWallContent() {
+  const barId = useSearchParams().get("bar");
+  const [wall, setWall] = useState(null);
+  const [bars, setBars] = useState(null);
+  const [listError, setListError] = useState(false);
+  const [wallError, setWallError] = useState("");
+  const [retry, setRetry] = useState(0);
+  const [showMap, setShowMap] = useState(false);
+  const [showAdd, setShowAdd] = useState(false);
+  const [adding, setAdding] = useState(false);
+
+  const loadBars = useCallback(async (refresh = false) => {
+    setListError(false);
+    try {
+      const response = await fetch(refresh ? `/api/bars?t=${Date.now()}` : "/api/bars");
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      setBars(data.bars);
+    } catch {
+      setListError(true);
+    }
+  }, []);
+
+  useEffect(() => { loadBars(); }, [loadBars]);
+
+  useEffect(() => {
+    if (!barId && bars?.length) setBarUrl(pickPub(bars).id, true);
+  }, [bars, barId]);
+
+  useEffect(() => {
+    if (!barId) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setWallError("");
+    async function loadWall() {
+      try {
+        const response = await fetch(`/api/bar-wall?barId=${encodeURIComponent(barId)}`, { signal });
+        if (!response.ok) throw new Error(response.status === 404 ? "Bar not found." : "Couldn’t load this wall.");
+        const data = await response.json();
+        if (!signal.aborted) setWall(data);
+      } catch (error) {
+        if (!signal.aborted) setWallError(error.message);
+      }
+    }
+    loadWall();
+    return () => controller.abort();
+  }, [barId, retry]);
+
+  function selectBar(id) {
+    setShowMap(false);
+    setBarUrl(id);
+  }
+
+  async function handleAddBar(place) {
+    setAdding(true);
+    try {
+      if (!bars?.some(bar => bar.id === place.id)) {
+        await addToBarWall(place);
+        toast({ title: "Added to Bar Wall", description: place.displayName });
+        await loadBars(true);
+      }
+      setShowAdd(false);
+      selectBar(place.id);
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  const current = wall?.bar.id === barId ? wall : null;
+  const stats = current && wallStats(current.pours);
+  return (
+    <div className={`wrap ${styles.page}`}>
+      <div className={styles.toolbar}>
+        <h1>Bar Wall</h1>
+        <WallSearch bars={bars ?? []} select={selectBar} addBar={() => setShowAdd(true)} />
+        <button className={`${styles.tool} ${styles.mapToggle}`} aria-expanded={showMap} aria-controls="bar-map" onClick={() => setShowMap(!showMap)}>
+          <Map size={17} />Map
+        </button>
+        <Dialog open={showAdd} onOpenChange={open => !adding && setShowAdd(open)}>
+          <DialogTrigger className={`${styles.tool} ${styles.add}`}><Plus size={17} />Add a bar</DialogTrigger>
+          <DialogContent className="w-[94vw] max-w-md max-h-[90dvh] rounded-xl overflow-y-auto" onOpenAutoFocus={e => e.preventDefault()}>
+            <DialogTitle className="text-2xl">Add a bar</DialogTitle>
+            <DialogDescription>Find a pub nearby or search for one by name.</DialogDescription>
+            <BarSearch onConfirm={handleAddBar} busy={adding} actionLabel="Add or open bar" />
+          </DialogContent>
+        </Dialog>
+        <button className={`${styles.tool} ${styles.hop}`} title="Visit another pub at random" disabled={!bars || bars.length < 2}
+          onClick={() => selectBar(pickPub(bars, barId).id)}>
+          <Dices size={18} />Pub hop
+        </button>
+      </div>
+
+      {listError && <p role="alert" className="mb-5">Couldn’t load the bar list. <button className="underline" onClick={() => loadBars(true)}>Retry</button></p>}
+      {showMap && <div className={styles.map} id="bar-map">
+        <BarMap bars={bars ?? []} onBarSelect={selectBar} selectedBarId={barId} />
+      </div>}
+      {wallError ? (
+        <p role="alert" className="py-10 text-center">{wallError} <button className="underline" onClick={() => setRetry(n => n + 1)}>Retry</button></p>
+      ) : current ? (
+        <>
+          <PubSpotlight bar={current.bar} pours={current.pours} stats={stats} key={barId} />
+          {current.pours.length > 0 && <>
+            <div className={styles.sectionTitle}>
+              <h2>{current.pours.length === 100 ? "Top 100 splits" : "Top splits"}</h2>
+              {stats.tied > 1 && <span>{stats.tied} tied for first</span>}
+            </div>
+            <PourGallery pours={current.pours} />
+          </>}
+        </>
+      ) : !barId && bars?.length === 0 ? (
+        <p className="py-10 text-center">Add the first pub to get the wall started.</p>
+      ) : !listError && <Loading />}
+    </div>
+  );
+}
+
 export default function BarWallPage() {
-  return <BarWallContent />;
-} 
+  return <Suspense fallback={<Loading />}><BarWallContent /></Suspense>;
+}

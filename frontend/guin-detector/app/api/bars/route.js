@@ -8,7 +8,7 @@ export async function GET() {
   try {
     const snapshot = await adminDb
       .collection('bars')
-      .select('name', 'formattedAddress', 'address', 'latitude', 'longitude', 'photoUrl')
+      .select('name', 'formattedAddress', 'address', 'latitude', 'longitude', 'photoUrl', 'pourCount')
       .get();
 
     const bars = snapshot.docs
@@ -21,6 +21,7 @@ export async function GET() {
           latitude: typeof data.latitude === 'number' ? data.latitude : null,
           longitude: typeof data.longitude === 'number' ? data.longitude : null,
           hasPhoto: Boolean(data.photoUrl),
+          pourCount: data.pourCount ?? 0,
         };
       })
       .filter((bar) => bar.latitude !== null && bar.longitude !== null)

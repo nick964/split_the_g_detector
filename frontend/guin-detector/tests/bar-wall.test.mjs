@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { GET as nearby } from "../app/api/nearby-bars/route.js";
 import { GET as search } from "../app/api/search-bars/route.js";
 import { publicPour } from "../lib/public-pour.js";
-import { addToBarWall } from "../lib/bar-wall.js";
+import { addToBarWall, pickPub, wallStats } from "../lib/bar-wall.js";
 
 const center = { latitude: 38.931478, longitude: -74.921076 };
 const coordinates = new URLSearchParams({ lat: center.latitude, lon: center.longitude });
@@ -97,4 +97,25 @@ test("public wall responses exclude account identifiers and private pour fields"
   });
   data.userName = data.userId;
   assert.equal(publicPour(doc).userName, "Anonymous");
+});
+
+test("opening a wall favors a pub with photos and several splits", () => {
+  const pubs = [
+    { id: "empty", hasPhoto: true, pourCount: 0 },
+    { id: "no-photo", hasPhoto: false, pourCount: 12 },
+    { id: "first", hasPhoto: true, pourCount: 4 },
+    { id: "small", hasPhoto: true, pourCount: 1 },
+  ];
+  assert.equal(pickPub(pubs).id, "first");
+  assert.equal(pickPub(pubs, "first").id, "small");
+  assert.equal(pickPub(pubs.slice(0, 2), "empty").id, "no-photo");
+  assert.equal(pickPub([]), undefined);
+});
+
+test("house stats include every tied split and handle a new wall", () => {
+  const record = { score: 1, letterGrade: "A" };
+  const pours = [record, { ...record }, { score: 0.86, letterGrade: "A" }, { score: 0.72, letterGrade: "B" }];
+  assert.deepEqual(wallStats(pours), { record, tied: 2, grades: 3 });
+  assert.deepEqual(wallStats([]), { record: undefined, tied: 0, grades: 0 });
+  assert.equal(wallStats([{score: 0, letterGrade: "F"}]).record.score, 0);
 });
