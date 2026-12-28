@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import admin from 'firebase-admin';
+import { publicPour } from '@/lib/public-pour';
 import { adminDb } from '@/lib/firebase-admin';
 
 const BAR_FIELDS = ['name', 'formattedAddress', 'address', 'latitude', 'longitude', 'photoUrl', 'phone', 'website', 'pourCount'];
@@ -26,6 +27,9 @@ function serializeBar(doc) {
 export async function GET(request) {
   try {
     const barId = new URL(request.url).searchParams.get('barId');
+    if (barId?.includes('/')) {
+      return NextResponse.json({ error: 'Invalid bar ID' }, { status: 400 });
+    }
     const barsCollection = adminDb.collection('bars');
     let barDoc;
 
@@ -62,14 +66,7 @@ export async function GET(request) {
       .limit(100)
       .get();
 
-    const pours = poursSnapshot.docs.map((doc) => {
-      const data = doc.data();
-      return {
-        ...data,
-        id: doc.id,
-        timestamp: data.timestamp?.toDate?.().toISOString() ?? null,
-      };
-    });
+    const pours = poursSnapshot.docs.map(publicPour);
 
     return NextResponse.json(
       { bar: serializeBar(barDoc), pours },

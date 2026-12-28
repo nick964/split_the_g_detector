@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { GET as nearby } from "../app/api/nearby-bars/route.js";
 import { GET as search } from "../app/api/search-bars/route.js";
+import { publicPour } from "../lib/public-pour.js";
 import { addToBarWall } from "../lib/bar-wall.js";
 
 const center = { latitude: 38.931478, longitude: -74.921076 };
@@ -81,4 +82,19 @@ test("confirmation sends venue coordinates and pour details, never search distan
   });
   await addToBarWall(place);
   assert.equal(post.mock.calls[1].arguments[0], "/api/add-to-bar-noguin");
+});
+
+test("public wall responses exclude account identifiers and private pour fields", () => {
+  const data = {
+    userId: "person@example.org", userName: "Pat", privateNote: "private",
+    score: 0, time: 1000, letterGrade: "F", processedUrl: "https://example.org/photo",
+    timestamp: { toDate: () => new Date(0) },
+  };
+  const doc = { id: "pour", data: () => data };
+  assert.deepEqual(publicPour(doc), {
+    id: "pour", userName: "Pat", score: 0, time: 1000, letterGrade: "F",
+    imageUrl: data.processedUrl, timestamp: "1970-01-01T00:00:00.000Z",
+  });
+  data.userName = data.userId;
+  assert.equal(publicPour(doc).userName, "Anonymous");
 });
