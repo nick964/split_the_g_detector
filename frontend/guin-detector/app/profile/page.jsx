@@ -12,7 +12,7 @@ import {
   CardTitle,
   CardContent
 } from "@/components/ui/card";
-import { Beer, Trophy, Clock, Target, ArrowRight, Trash2, Search, MapPin, Loader2, Camera } from "lucide-react";
+import { Beer, Trophy, Clock, Target, ArrowRight, Trash2, MapPin, Loader2, Camera } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import GuinnessPourModal from "../components/GuinessPourModal";
 import {
@@ -24,7 +24,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/use-toast";
-import { Input } from "@/components/ui/input";
+import BarSearch from "../components/BarSearch";
+import { addToBarWall } from "@/lib/bar-wall";
 
 function ProfilePageContent() {
   const { data: session, status } = useSession();
@@ -42,10 +43,6 @@ function ProfilePageContent() {
   });
   const [isAddToBarOpen, setIsAddToBarOpen] = useState(false);
   const [selectedPourForBar, setSelectedPourForBar] = useState(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState([]);
-  const [isSearching, setIsSearching] = useState(false);
-  const [selectedBar, setSelectedBar] = useState(null);
   const [isAddingToBar, setIsAddingToBar] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
 
@@ -261,89 +258,22 @@ function ProfilePageContent() {
     return date ? date.toLocaleString() : 'Unknown date';
   };
 
-  const handleSearch = async (query) => {
-    if (!query || query.trim().length < 2) {
-      setSearchResults([]);
-      return;
-    }
-
+  const handleAddToBar = async (place) => {
+    setIsAddingToBar(true);
     try {
-      setIsSearching(true);
-      const response = await fetch(`/api/search-bars?keyWord=${encodeURIComponent(query)}`);
-      
-      if (response.status === 404) {
-        setSearchResults([]);
-        return;
-      }
-      
-      if (!response.ok) {
-        throw new Error('Failed to search bars');
-      }
-      
-      const data = await response.json();
-      setSearchResults(data);
-    } catch (error) {
-      console.error("Error searching bars:", error);
-      setSearchResults([]);
-    } finally {
-      setIsSearching(false);
-    }
-  };
-
-  const handleAddToBar = async () => {
-    if (!selectedBar || !selectedPourForBar || !session) return;
-
-    try {
-      setIsAddingToBar(true);
-
-      const response = await fetch('/api/add-to-bar', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          userId: session.user.email,
-          userName: userData?.name || 'Anonymous',
-          barId: selectedBar.id,
-          barName: selectedBar.displayName,
-          guinnessId: selectedPourForBar.id,
-          score: selectedPourForBar.score,
-          letterGrade: selectedPourForBar.letterGrade,
-          time: selectedPourForBar.sipLength,
-          imageUrl: selectedPourForBar.imageUrl || selectedPourForBar.url,
-          photoName: selectedBar.photoName,
-          latitude: selectedBar.latitude,
-          longitude: selectedBar.longitude,
-          formattedAddress: selectedBar.formattedAddress
-        }),
+      await addToBarWall(place, {
+        userId: session.user.email,
+        userName: userData?.name || "Anonymous",
+        guinnessId: selectedPourForBar.id,
+        score: selectedPourForBar.score,
+        letterGrade: selectedPourForBar.letterGrade,
+        time: selectedPourForBar.sipLength,
+        imageUrl: selectedPourForBar.imageUrl || selectedPourForBar.url,
       });
-
-      if (!response.ok) {
-        throw new Error('Failed to add to bar');
-      }
-
-      toast({
-        title: "Success",
-        description: "Guinness pour added to bar successfully!",
-      });
-
-      // Close dialog and reset state
+      toast({ title: "Added to Bar Wall", description: place.displayName });
       setIsAddToBarOpen(false);
       setSelectedPourForBar(null);
-      setSelectedBar(null);
-      setSearchQuery('');
-      setSearchResults([]);
-
-      // Refresh the data to show the updated bar name
       await fetchUserData();
-
-    } catch (error) {
-      console.error("Error adding to bar:", error);
-      toast({
-        title: "Error",
-        description: "Failed to add pour to bar. Please try again.",
-        variant: "destructive",
-      });
     } finally {
       setIsAddingToBar(false);
     }
@@ -561,81 +491,14 @@ function ProfilePageContent() {
       />
 
       {/* Add to Bar Dialog */}
-      <Dialog open={isAddToBarOpen} onOpenChange={setIsAddToBarOpen}>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
-            <DialogTitle>Add to Bar</DialogTitle>
-            <DialogDescription>
-              Search for a bar to add your Guinness pour
-            </DialogDescription>
+      <Dialog open={isAddToBarOpen} onOpenChange={open => !isAddingToBar && setIsAddToBarOpen(open)}>
+        <DialogContent className="max-h-[90dvh] w-[94vw] max-w-md overflow-y-auto rounded-xl"
+          onOpenAutoFocus={event => event.preventDefault()}>
+          <DialogHeader className="pr-5 text-left">
+            <DialogTitle>Add to Bar Wall</DialogTitle>
+            <DialogDescription>Confirm where you had this pour or search by name.</DialogDescription>
           </DialogHeader>
-          <div className="py-4">
-            <div className="relative">
-              <Input
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  handleSearch(e.target.value);
-                }}
-                placeholder="Search for a bar..."
-                className="pl-10"
-              />
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
-              {isSearching && (
-                <Loader2 className="absolute right-3 top-2.5 h-4 w-4 animate-spin text-gray-400" />
-              )}
-            </div>
-
-            {/* Search Results */}
-            {searchResults.length > 0 && (
-              <div className="mt-4 max-h-60 overflow-auto rounded-md border bg-white shadow-lg">
-                {searchResults.map((bar) => (
-                  <div
-                    key={bar.id}
-                    onClick={() => setSelectedBar(bar)}
-                    className={`flex items-center gap-2 px-4 py-2 hover:bg-gray-100 cursor-pointer ${
-                      selectedBar?.id === bar.id ? 'bg-[#FFC107] hover:bg-[#ffd454]' : ''
-                    }`}
-                  >
-                    <MapPin className="h-4 w-4 text-gray-400 flex-shrink-0" />
-                    <div>
-                      <div className="font-medium">{bar.displayName}</div>
-                      <div className="text-sm text-gray-500">{bar.formattedAddress}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Selected Bar Details */}
-            {selectedBar && (
-              <div className="mt-4 p-4 border rounded-lg bg-gray-50">
-                <h3 className="font-semibold">{selectedBar.displayName}</h3>
-                <p className="text-sm text-gray-600">{selectedBar.formattedAddress}</p>
-                <Button
-                  className="mt-4 w-full bg-[#FFC107] text-black hover:bg-[#ffd454]"
-                  onClick={handleAddToBar}
-                  disabled={isAddingToBar}
-                >
-                  {isAddingToBar ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Adding to Bar...
-                    </>
-                  ) : (
-                    'Add to Bar'
-                  )}
-                </Button>
-              </div>
-            )}
-
-            {/* No Results Message */}
-            {searchQuery && searchQuery.length >= 2 && !isSearching && searchResults.length === 0 && (
-              <div className="text-sm text-gray-500 mt-2 text-center py-2">
-                No bars found matching "{searchQuery}"
-              </div>
-            )}
-          </div>
+          <BarSearch onConfirm={handleAddToBar} busy={isAddingToBar} />
         </DialogContent>
       </Dialog>
 

@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import Upload from "../components/upload";
 import GuinnessTimer from "../components/GuinnessTimer";
 import AnalysisLoader from "../components/AnalysisLoader";
-import { Beer, XCircle, MapPin, Check, X, Trophy } from "lucide-react";
+import { Beer, XCircle, MapPin, Check, Trophy } from "lucide-react";
 import { signIn } from "next-auth/react";
 import {
   Dialog,
@@ -16,11 +16,9 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-  DialogFooter,
-  DialogClose,
 } from "@/components/ui/dialog";
 import BarSearch from "../components/BarSearch";
-import Link from "next/link";
+import { addToBarWall } from "@/lib/bar-wall";
 
 function ProcessPageContent() {
   const { data: session, status } = useSession();
@@ -31,11 +29,9 @@ function ProcessPageContent() {
   const [analysisResult, setAnalysisResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [barLocation, setBarLocation] = useState("");
-  const [showBarSearch, setShowBarSearch] = useState(false);
-  const [addedToBar, setAddedToBar] = useState(false);
-  const [selectedBar, setSelectedBar] = useState(null);
-  const [showConfirmation, setShowConfirmation] = useState(false);
+  const [postedBar, setPostedBar] = useState(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [isPosting, setIsPosting] = useState(false);
 
   useEffect(() => {
     let interval;
@@ -54,6 +50,7 @@ function ProcessPageContent() {
   };
 
   const handleTryAgain = () => {
+    setPostedBar(null);
     setIsRecording(false);
     setShowUpload(false);
     setAnalysisResult(null);
@@ -118,65 +115,24 @@ function ProcessPageContent() {
     setError(null);
   };
 
-  const handleBarSelection = (bar) => {
-    if (!bar || !bar.id) {
-      setError("Invalid bar selection. Please try again.");
-      return;
-    }
-    
-    setSelectedBar(bar);
-    setShowConfirmation(true);
-    setShowBarSearch(false);
-  };
-
-  const handleConfirmAddToBar = async () => {
-    if (!selectedBar || !analysisResult) {
-      setError("Missing data. Please try again.");
-      return;
-    }
-    
+  const handleConfirmAddToBar = async (place) => {
+    setIsPosting(true);
     try {
-      setLoading(true);
-      // Call API to add the pour to the bar
-      const response = await fetch("/api/add-to-bar", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          userId: session?.user?.email,
-          userName: session?.user?.name,
-          barId: selectedBar.id,
-          barName: selectedBar.name || "Unknown Bar",
-          guinnessId: analysisResult.analyzeResult.guinnessDocId,
-          score: analysisResult.analyzeResult.score,
-          letterGrade: analysisResult.analyzeResult.letterGrade,
-          time: currentTime,
-          imageUrl: analysisResult.analyzeResult.processedUrl,
-          photoName: selectedBar.photoName || null,
-          latitude: selectedBar.latitude || null,
-          longitude: selectedBar.longitude || null,
-          formattedAddress: selectedBar.address || null
-        }),
+      const result = analysisResult.analyzeResult;
+      await addToBarWall(place, {
+        userId: session.user.email,
+        userName: session.user.name || "Anonymous",
+        guinnessId: result.guinnessDocId,
+        score: result.score,
+        letterGrade: result.letterGrade,
+        time: currentTime,
+        imageUrl: result.processedUrl,
       });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || "Failed to add pour to bar");
-      }
-
-      setAddedToBar(true);
-      setShowConfirmation(false);
-    } catch (err) {
-      setError(err.message);
+      setPostedBar(place);
+      setPickerOpen(false);
     } finally {
-      setLoading(false);
+      setIsPosting(false);
     }
-  };
-
-  const handleCancelAddToBar = () => {
-    setShowConfirmation(false);
-    setShowBarSearch(true);
   };
 
   if (status === "loading") {
@@ -306,13 +262,6 @@ function ProcessPageContent() {
                   Time: {formatTime(currentTime)}
                 </p>
 
-                {/* Bar Location (if provided) */}
-                {barLocation && (
-                  <p className="text-lg text-gray-600">
-                    Location: {barLocation}
-                  </p>
-                )}
-
                 {/* Processed Image */}
                 <div className="mt-4">
                   <h4 className="text-gray-800 mb-2">Calculated Image</h4>
@@ -334,8 +283,8 @@ function ProcessPageContent() {
                   Try Again
                 </Button>
                 
-                {!addedToBar && (
-                  <Dialog>
+                {!postedBar && (
+                  <Dialog open={pickerOpen} onOpenChange={open => !isPosting && setPickerOpen(open)}>
                     <DialogTrigger asChild>
                       <Button 
                         className="relative overflow-hidden bg-gradient-to-r from-[#1e3a8a] to-[#0D3B1A] text-white hover:from-[#0D3B1A] hover:to-[#1e3a8a] shadow-lg transition-all duration-300 transform hover:scale-105 border-2 border-[#FFC107] group px-6"
@@ -366,180 +315,23 @@ function ProcessPageContent() {
                         </span>
                       </Button>
                     </DialogTrigger>
-                    <DialogContent className="sm:max-w-md border-2 border-[#0D3B1A] shadow-xl">
-                      {showConfirmation ? (
-                        <>
-                          <DialogHeader className="bg-gradient-to-r from-[#0D3B1A]/90 to-[#1e3a8a]/90 -mx-6 -mt-6 px-6 pt-6 pb-4 rounded-t-lg text-white">
-                            <DialogTitle className="text-xl flex items-center gap-2">
-                              <Trophy className="h-5 w-5 text-[#FFC107]" />
-                              Confirm Bar Selection
-                            </DialogTitle>
-                            <DialogDescription className="text-gray-200">
-                              Are you sure you want to add your G Split to {selectedBar?.name}?
-                            </DialogDescription>
-                          </DialogHeader>
-                          <div className="py-4">
-                            <div className="p-4 mb-4 bg-gray-50 rounded-md border border-gray-200 shadow-sm relative overflow-hidden">
-                              <div className="absolute top-0 right-0 w-24 h-24 -mt-8 -mr-8 opacity-10">
-                                <Beer className="w-full h-full text-[#0D3B1A]" />
-                              </div>
-                              <div className="font-medium text-lg">{selectedBar?.name}</div>
-                              <div className="text-sm text-gray-600 flex items-center gap-1">
-                                <MapPin className="h-3 w-3 text-gray-500" />
-                                {selectedBar?.address}
-                              </div>
-                            </div>
-                            <div className="px-4 py-3 bg-amber-50 border border-amber-200 rounded-md">
-                              <div className="flex items-center gap-2 mb-2">
-                                <div className="flex-shrink-0">
-                                  <div className="w-10 h-10 rounded-full bg-[#FFC107]/20 flex items-center justify-center">
-                                    <Trophy className="h-5 w-5 text-[#FFC107]" />
-                                  </div>
-                                </div>
-                                <div>
-                                  <p className="font-bold text-gray-800">Become Part of Pub History!</p>
-                                  <p className="text-sm text-gray-600">
-                                    Your score will be displayed on this bar's wall of fame!
-                                  </p>
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-2 p-2 bg-white rounded-md">
-                                <Beer className="h-6 w-6 text-[#764C25]" />
-                                <div>
-                                  <div className="font-medium">Your G Split Score:</div>
-                                  <div className="font-bold text-lg text-[#0D3B1A]">
-                                    {analysisResult.analyzeResult.score ? 
-                                    (analysisResult.analyzeResult.score * 100).toFixed(1) : 0}%
-                                    <span className="ml-2 text-sm text-gray-500">Grade: {analysisResult.analyzeResult.letterGrade}</span>
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                          <DialogFooter className="flex justify-end gap-3 sm:gap-2 border-t border-gray-100 pt-4">
-                            <Button
-                              variant="outline"
-                              onClick={handleCancelAddToBar}
-                              className="flex items-center gap-1"
-                              disabled={loading}
-                            >
-                              <X className="h-4 w-4" />
-                              Cancel
-                            </Button>
-                            <Button
-                              onClick={handleConfirmAddToBar}
-                              className="bg-gradient-to-r from-[#0D3B1A] to-[#0D3B1A] hover:from-[#0A2E14] hover:to-[#154a29] text-white shadow-md flex items-center gap-1 border border-[#FFC107]"
-                              disabled={loading}
-                            >
-                              {loading ? (
-                                <>
-                                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2"></div>
-                                  Adding...
-                                </>
-                              ) : (
-                                <>
-                                  <Check className="h-4 w-4" />
-                                  Add to Wall of Fame!
-                                </>
-                              )}
-                            </Button>
-                          </DialogFooter>
-                          
-                          {/* Loading overlay for the entire modal */}
-                          {loading && (
-                            <div className="absolute inset-0 bg-white/50 dark:bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 rounded-lg">
-                              <div className="flex flex-col items-center bg-white p-6 rounded-lg shadow-lg border border-[#0D3B1A]">
-                                <div className="relative">
-                                  <div className="w-16 h-16 border-4 border-[#FFC107] border-t-transparent rounded-full animate-spin mb-4"></div>
-                                  <Beer className="h-8 w-8 text-[#764C25] absolute top-4 left-4" />
-                                </div>
-                                <p className="text-[#0D3B1A] font-bold text-lg mb-1">Adding to Bar Wall</p>
-                                <p className="text-gray-600 text-sm">Please wait while we update {selectedBar?.name}'s wall of fame</p>
-                              </div>
-                            </div>
-                          )}
-                        </>
-                      ) : showBarSearch ? (
-                        <>
-                          <DialogHeader className="bg-gradient-to-r from-[#0D3B1A]/90 to-[#1e3a8a]/90 -mx-6 -mt-6 px-6 pt-6 pb-4 rounded-t-lg text-white">
-                            <div className="absolute top-2 right-2">
-                              <span className="inline-block text-2xl animate-bounce">🍺</span>
-                            </div>
-                            <DialogTitle className="text-xl flex items-center gap-2">
-                              <Trophy className="h-5 w-5 text-[#FFC107]" />
-                              Add Your Split to a Bar
-                            </DialogTitle>
-                            <DialogDescription className="text-gray-200">
-                              Select a bar to add your G Split to their wall of fame!
-                            </DialogDescription>
-                          </DialogHeader>
-                          <div className="py-4">
-                            <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-md text-sm">
-                              <div className="flex items-start gap-2">
-                                <div className="text-amber-500 text-lg mt-0.5">💡</div>
-                                <div className="text-gray-700">
-                                  <p className="font-medium mb-1">Add your G Split to a bar!</p>
-                                  <p>Search for your favorite pubs and add your score to your local's wall of fame.</p>
-                                </div>
-                              </div>
-                            </div>
-                            <BarSearch onBarSelect={handleBarSelection} />
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <DialogHeader className="bg-gradient-to-r from-[#0D3B1A]/90 to-[#1e3a8a]/90 -mx-6 -mt-6 px-6 pt-6 pb-4 rounded-t-lg text-white">
-                            <div className="absolute top-2 right-2">
-                              <span className="inline-block text-2xl animate-bounce">🍺</span>
-                            </div>
-                            <DialogTitle className="text-xl flex items-center gap-2">
-                              <Trophy className="h-5 w-5 text-[#FFC107]" />
-                              Join the Bar Wall of Fame!
-                            </DialogTitle>
-                            <DialogDescription className="text-gray-200">
-                              Show off your G Split skills at your favorite local pubs!
-                            </DialogDescription>
-                          </DialogHeader>
-                          <div className="py-4">
-                            <div className="flex flex-col gap-4">
-                              <div className="bg-white p-4 rounded-lg border border-gray-200 shadow-sm">
-                                <div className="flex items-center gap-3 mb-3">
-                                  <div className="w-12 h-12 rounded-full bg-[#FFC107]/20 flex items-center justify-center">
-                                    <Trophy className="h-6 w-6 text-[#FFC107]" />
-                                  </div>
-                                  <div>
-                                    <h3 className="font-bold text-gray-800">Become a Legend!</h3>
-                                    <p className="text-sm text-gray-600">Your G Split will be showcased at local pubs</p>
-                                  </div>
-                                </div>
-                                <div className="flex items-center gap-2 p-2 bg-gray-50 rounded-md">
-                                  <div className="text-xl">🎯</div>
-                                  <p className="text-sm text-gray-700">Score: <span className="font-bold text-[#0D3B1A]">{(analysisResult.analyzeResult.score * 100).toFixed(1)}%</span></p>
-                                </div>
-                              </div>
-                              
-                              <p className="text-center text-gray-600 text-sm">We'll need to access your location to find nearby bars</p>
-                              
-                              <div className="flex justify-center gap-3">
-                                <DialogClose asChild>
-                                  <Button variant="outline">Cancel</Button>
-                                </DialogClose>
-                                <Button 
-                                  onClick={() => setShowBarSearch(true)}
-                                  className="bg-gradient-to-r from-[#FFC107] to-[#FFA000] text-black hover:from-[#FFA000] hover:to-[#FFC107] shadow-md font-bold px-6 py-2"
-                                >
-                                  Find Nearby Bars
-                                </Button>
-                              </div>
-                            </div>
-                          </div>
-                        </>
-                      )}
+                    <DialogContent className="max-h-[90dvh] w-[94vw] max-w-md overflow-y-auto rounded-xl"
+                      onOpenAutoFocus={event => event.preventDefault()}>
+                      <DialogHeader className="pr-5 text-left">
+                        <DialogTitle className="flex items-center gap-2 text-[#0D3B1A]">
+                          <Trophy className="h-5 w-5 text-amber-500" />
+                          Add to Bar Wall
+                        </DialogTitle>
+                        <DialogDescription>
+                          Confirm where to post your {(analysisResult.analyzeResult.score * 100).toFixed(1)}% split.
+                        </DialogDescription>
+                      </DialogHeader>
+                      <BarSearch onConfirm={handleConfirmAddToBar} busy={isPosting} />
                     </DialogContent>
                   </Dialog>
                 )}
                 
-                {addedToBar && (
+                {postedBar && (
                   <div className="mt-4 p-4 bg-gradient-to-r from-green-100 to-emerald-100 rounded-lg border border-green-200 shadow-md relative overflow-hidden group">
                     <div className="absolute inset-0 bg-success-pattern opacity-5"></div>
                     <div className="absolute -bottom-2 right-0 text-4xl opacity-20 transform rotate-12 group-hover:scale-110 transition-transform duration-300">
@@ -550,14 +342,14 @@ function ProcessPageContent() {
                         <Check className="h-5 w-5 text-green-600" />
                       </div>
                       <div className="flex-grow">
-                        <p className="font-semibold text-green-800">Successfully added to {selectedBar?.name}!</p>
+                        <p className="font-semibold text-green-800">Successfully added to {postedBar.displayName}!</p>
                         <div className="mt-2 flex items-center justify-between">
                           <div className="flex items-center space-x-2">
                             <MapPin className="h-4 w-4 text-gray-500" />
-                            <span className="text-sm text-gray-600">{selectedBar.name}</span>
+                            <span className="text-sm text-gray-600">{postedBar.displayName}</span>
                           </div>
                           <a 
-                            href={`/bar-wall?bar=${selectedBar.id}`}
+                            href={`/bar-wall?bar=${postedBar.id}`}
                             className="text-sm text-[#FFC107] hover:text-[#ffd454] cursor-pointer z-10 relative"
                           >
                             View On Bar Wall

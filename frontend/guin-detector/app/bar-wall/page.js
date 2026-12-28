@@ -8,14 +8,13 @@ import { Beer, MapPin, Clock, Trophy, User, Star, Search, Loader2, Navigation, H
 import { signIn } from "next-auth/react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
-import { db, storage } from "@/lib/firebase";
-import { collection, getDocs, doc, getDoc, query, orderBy, limit, where, documentId, startAt } from "firebase/firestore";
-import { getDownloadURL, ref } from "firebase/storage";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/use-toast";
 import Image from "next/image";
 import { Input } from "@/components/ui/input";
 import dynamic from "next/dynamic";
+import BarSearch from "../components/BarSearch";
+import { addToBarWall } from "@/lib/bar-wall";
 
 // Load mapbox-gl (~large bundle) in its own chunk after the page renders
 const BarMap = dynamic(
@@ -70,19 +69,13 @@ function BarWallContent() {
   const [availableBars, setAvailableBars] = useState([]);
   const [loadingBars, setLoadingBars] = useState(true);
   const [barPhoto, setBarPhoto] = useState(null);
-  const [barPours, setBarPours] = useState([]);
   const [selectedPour, setSelectedPour] = useState(null);
   const [imageModalOpen, setImageModalOpen] = useState(false);
   const [imageLoading, setImageLoading] = useState(false);
   const [selectedImage, setSelectedImage] = useState(null);
-  const [pourCount, setPourCount] = useState(0);
   const [searchValue, setSearchValue] = useState('');
   const [isAddBarOpen, setIsAddBarOpen] = useState(false);
-  const [isSearching, setIsSearching] = useState(false);
-  const [selectedBarToAdd, setSelectedBarToAdd] = useState(null);
   const [isAddingBar, setIsAddingBar] = useState(false);
-  const [addBarSearchQuery, setAddBarSearchQuery] = useState('');
-  const [addBarResults, setAddBarResults] = useState([]);
 
   const filteredBars = useMemo(() => {
     const term = searchValue.trim().toLowerCase();
@@ -97,13 +90,14 @@ function BarWallContent() {
     return matches.slice(0, 10);
   }, [searchValue, availableBars]);
 
+  // Loads a bar and its pours in a single request
   const fetchBarDetails = useCallback(async (barId) => {
     try {
       setLoading(true);
 
-      const barDoc = await getDoc(doc(db, "bars", barId));
+      const response = await fetch(`/api/bar-wall?barId=${encodeURIComponent(barId)}`);
 
-      if (!barDoc.exists()) {
+      if (response.status === 404) {
         console.error("No bar found with ID:", barId);
         toast({
           title: "Error",
@@ -112,10 +106,14 @@ function BarWallContent() {
         });
         return;
       }
+      if (!response.ok) {
+        throw new Error('Failed to load bar');
+      }
 
-      const barData = { id: barDoc.id, ...barDoc.data() };
-      setSelectedBar(barData);
-      setBarPhoto(barData.photoUrl || null);
+      const data = await response.json();
+      setSelectedBar(data.bar);
+      setBarPhoto(data.bar.photoUrl || null);
+      setBarResults(data.pours || []);
     } catch (error) {
       console.error("Error fetching bar details:", error);
       toast({
@@ -128,128 +126,67 @@ function BarWallContent() {
     }
   }, []);
 
-  const summarizeBar = (docSnapshot) => {
-    const data = docSnapshot.data();
-
-    const latitude = typeof data?.latitude === "number" ? data.latitude : null;
-    const longitude = typeof data?.longitude === "number" ? data.longitude : null;
-
-    return {
-      id: docSnapshot.id,
-      name: data?.name || "Unknown Bar",
-      formattedAddress: data?.formattedAddress || data?.address || "",
-      latitude,
-      longitude,
-      hasPhoto: Boolean(data?.photoUrl),
-    };
-  };
-
-  // Get barId from URL or select random bar on component mount
+  // Get barId from URL or let the server pick a random bar on mount
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const barId = params.get('bar');
-    
+
     if (barId) {
       fetchBarDetails(barId);
-    } else {
-      // If no bar ID in URL, fetch all bars and select a random one
-      const fetchRandomBar = async () => {
-        try {
-          setLoadingBars(true);
-          const barsCollectionRef = collection(db, "bars");
-
-          const randomFirestoreId = () => {
-            const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-            let id = '';
-            for (let i = 0; i < 20; i++) {
-              id += chars.charAt(Math.floor(Math.random() * chars.length));
-            }
-            return id;
-          };
-
-          // Firestore document IDs for auto-generated docs are uniformly distributed.
-          // Generate a random possible ID and start the query from there.
-          const randomDocId = randomFirestoreId();
-
-          const randomQuery = query(
-            barsCollectionRef,
-            orderBy(documentId()),
-            startAt(randomDocId),
-            limit(1)
-          );
-
-          let barsSnapshot = await getDocs(randomQuery);
-
-          // If no document exists after that ID, wrap to the first document.
-          if (barsSnapshot.empty) {
-            const fallbackQuery = query(
-              barsCollectionRef,
-              orderBy(documentId()),
-              limit(1)
-            );
-            barsSnapshot = await getDocs(fallbackQuery);
-          }
-
-          if (!barsSnapshot.empty) {
-            const docSnapshot = barsSnapshot.docs[0];
-            const randomBar = {
-              id: docSnapshot.id,
-              ...docSnapshot.data(),
-            };
-
-            const url = new URL(window.location);
-            url.searchParams.set('bar', randomBar.id);
-            window.history.pushState({}, '', url);
-
-            fetchBarDetails(randomBar.id);
-          } else {
-            toast({
-              title: "Error",
-              description: "No bars available to select.",
-              variant: "destructive",
-            });
-          }
-        } catch (error) {
-          console.error("Error fetching random bar:", error);
-          toast({
-            title: "Error",
-            description: "Failed to load a random bar. Please try again.",
-            variant: "destructive",
-          });
-        } finally {
-          setLoadingBars(false);
-        }
-      };
-      
-      fetchRandomBar();
+      return;
     }
-  }, [fetchBarDetails]);
 
-  // Fetch all available bars from Firebase
-  useEffect(() => {
-    const fetchBars = async () => {
+    const fetchRandomBar = async () => {
       try {
-        setLoadingBars(true);
-        const barsCollection = collection(db, "bars");
-        const barsQuery = query(barsCollection, orderBy("name"));
-        const barsSnapshot = await getDocs(barsQuery);
-        
-        if (!barsSnapshot.empty) {
-          const barsData = barsSnapshot.docs
-            .map(summarizeBar)
-            .filter(bar => bar.latitude !== null && bar.longitude !== null);
-
-          setAvailableBars(barsData);
+        setLoading(true);
+        const response = await fetch('/api/bar-wall');
+        if (!response.ok) {
+          throw new Error('Failed to load a random bar');
         }
+
+        const data = await response.json();
+        const url = new URL(window.location);
+        url.searchParams.set('bar', data.bar.id);
+        window.history.pushState({}, '', url);
+
+        setSelectedBar(data.bar);
+        setBarPhoto(data.bar.photoUrl || null);
+        setBarResults(data.pours || []);
       } catch (error) {
-        console.error("Error fetching bars:", error);
+        console.error("Error fetching random bar:", error);
+        toast({
+          title: "Error",
+          description: "Failed to load a random bar. Please try again.",
+          variant: "destructive",
+        });
       } finally {
-        setLoadingBars(false);
+        setLoading(false);
       }
     };
-    
-    fetchBars();
+
+    fetchRandomBar();
+  }, [fetchBarDetails]);
+
+  // Fetch the lightweight bar list for the map and search (CDN-cached)
+  const fetchBars = useCallback(async (bustCache = false) => {
+    try {
+      setLoadingBars(true);
+      const response = await fetch(bustCache ? `/api/bars?t=${Date.now()}` : '/api/bars');
+      if (!response.ok) {
+        throw new Error('Failed to load bars');
+      }
+      const data = await response.json();
+      setAvailableBars(data.bars || []);
+    } catch (error) {
+      console.error("Error fetching bars:", error);
+    } finally {
+      setLoadingBars(false);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchBars();
+  }, [fetchBars]);
 
   const handleSearchInputChange = useCallback((e) => {
     const value = e.target.value;
@@ -259,68 +196,22 @@ function BarWallContent() {
   const handleBarChange = useCallback((barId) => {
     if (!barId) {
       setSelectedBar(null);
-      setBarPours([]);
+      setBarResults([]);
       setSearchValue('');
       window.history.pushState({}, '', pathname);
       return;
     }
 
-    const bar = availableBars.find(b => b.id === barId);
-    if (bar) {
-      setSelectedBar(bar);
-      setSearchValue('');
-      
-      // Update URL with the selected bar ID
-      const url = new URL(window.location);
-      url.searchParams.set('bar', barId);
-      window.history.pushState({}, '', url);
-      
-      // Fetch bar details
-      fetchBarDetails(barId);
-    }
-  }, [availableBars, pathname, fetchBarDetails]);
+    setSearchValue('');
 
-  // Fetch Guinness pours for the selected bar
-  useEffect(() => {
-    async function fetchBarGuinnesses() {
-      if (!selectedBar) return;
-      
-      try {
-        setLoading(true);
-        
-        // Get the bar document reference
-        const barDocRef = doc(db, "bars", selectedBar.id);
-        
-        // Get the guinnesses subcollection
-        const guinnessesCollection = collection(barDocRef, "guinnesses");
-        
-        // Create a query to sort by score (highest first)
-        const guinnessesQuery = query(guinnessesCollection, orderBy("score", "desc"));
-        
-        const guinnessesSnapshot = await getDocs(guinnessesQuery);
-        
-        if (!guinnessesSnapshot.empty) {
-          const guinnessesData = guinnessesSnapshot.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data(),
-            barLocation: selectedBar.name
-          }));
-          
-          console.log("Guinnesses data:", guinnessesData);  
-          setBarResults(guinnessesData);
-        } else {
-          setBarResults([]);
-        }
-      } catch (error) {
-        console.error("Error fetching guinnesses for bar:", error);
-        setBarResults([]);
-      } finally {
-        setLoading(false);
-      }
-    }
-    
-    fetchBarGuinnesses();
-  }, [selectedBar]);
+    // Update URL with the selected bar ID
+    const url = new URL(window.location);
+    url.searchParams.set('bar', barId);
+    window.history.pushState({}, '', url);
+
+    // Fetch bar details + pours in one request
+    fetchBarDetails(barId);
+  }, [pathname, fetchBarDetails]);
 
   const handlePourClick = (pour) => {
     setSelectedPour(pour);
@@ -336,100 +227,16 @@ function BarWallContent() {
     setImageLoading(false);
   };
 
-  const handleAddBarSearch = async (query) => {
-    if (!query || query.trim().length < 3) {
-      setAddBarResults([]);
-      return;
-    }
-
+  const handleAddBar = async (place) => {
+    setIsAddingBar(true);
     try {
-      setIsSearching(true);
-      const response = await fetch(`/api/search-bars?keyWord=${encodeURIComponent(query)}`);
-      
-      if (response.status === 404) {
-        setAddBarResults([]);
-        return;
+      if (!availableBars.some(bar => bar.id === place.id)) {
+        await addToBarWall(place);
+        toast({ title: "Added to Bar Wall", description: place.displayName });
+        await fetchBars(true);
       }
-      
-      if (!response.ok) {
-        throw new Error('Failed to search bars');
-      }
-      
-      const data = await response.json();
-      setAddBarResults(data);
-    } catch (error) {
-      console.error("Error searching bars:", error);
-      setAddBarResults([]);
-    } finally {
-      setIsSearching(false);
-    }
-  };
-
-  const handleAddBar = async () => {
-    if (!selectedBarToAdd) return;
-
-    try {
-      setIsAddingBar(true);
-
-      const response = await fetch('/api/add-to-bar-noguin', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          barId: selectedBarToAdd.id,
-          barName: selectedBarToAdd.displayName,
-          photoName: selectedBarToAdd.photoName,
-          latitude: selectedBarToAdd.latitude,
-          longitude: selectedBarToAdd.longitude,
-          formattedAddress: selectedBarToAdd.formattedAddress
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to add bar');
-      }
-
-      const data = await response.json();
-      const newBarId = data.barId;
-
-      toast({
-        title: "Success",
-        description: "Bar added successfully!",
-      });
-
-      // Close dialog and reset state
       setIsAddBarOpen(false);
-      setSelectedBarToAdd(null);
-      setAddBarResults([]);
-
-      // Refresh the available bars list
-      const barsCollection = collection(db, "bars");
-      const barsQuery = query(barsCollection, orderBy("name"));
-      const barsSnapshot = await getDocs(barsQuery);
-      
-      if (!barsSnapshot.empty) {
-        const barsData = barsSnapshot.docs
-          .map(summarizeBar)
-          .filter(bar => bar.latitude !== null && bar.longitude !== null);
-
-        setAvailableBars(barsData);
-        
-        // Select the newly added bar
-        const newBar = barsData.find(bar => bar.id === newBarId);
-        if (newBar) {
-          handleBarChange(newBarId);
-          setSearchValue(newBar.name);
-        }
-      }
-
-    } catch (error) {
-      console.error("Error adding bar:", error);
-      toast({
-        title: "Error",
-        description: "Failed to add bar. Please try again.",
-        variant: "destructive",
-      });
+      handleBarChange(place.id);
     } finally {
       setIsAddingBar(false);
     }
@@ -502,7 +309,7 @@ function BarWallContent() {
             <Button
               variant="outline"
               className="h-12 px-4 rounded-xl shrink-0 hidden sm:flex items-center gap-2 border-gray-300 hover:border-[#FFC107] hover:text-[#FFC107]"
-              onClick={() => setIsAddBarOpen(prev => !prev)}
+              disabled={isAddingBar} onClick={() => setIsAddBarOpen(prev => !prev)}
             >
               <MapPin className="h-4 w-4" />
               Add a Bar
@@ -547,7 +354,7 @@ function BarWallContent() {
             variant="outline"
             size="sm"
             className="w-full flex items-center justify-center gap-2 text-gray-600 rounded-xl"
-            onClick={() => setIsAddBarOpen(prev => !prev)}
+            disabled={isAddingBar} onClick={() => setIsAddBarOpen(prev => !prev)}
           >
             <MapPin className="h-4 w-4" />
             Can&apos;t find your bar? Add it
@@ -573,82 +380,14 @@ function BarWallContent() {
             <h3 className="text-base font-semibold text-gray-900">Add a New Bar</h3>
             <button
               className="text-gray-400 hover:text-gray-600"
-              onClick={() => {
-                setIsAddBarOpen(false);
-                setAddBarSearchQuery('');
-                setAddBarResults([]);
-                setSelectedBarToAdd(null);
-              }}
+              aria-label="Close add bar panel"
+              disabled={isAddingBar}
+              onClick={() => setIsAddBarOpen(false)}
             >
               <X className="h-5 w-5" />
             </button>
           </div>
-
-          <div className="relative mb-3">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
-            <Input
-              value={addBarSearchQuery}
-              onChange={(e) => {
-                const value = e.target.value;
-                setAddBarSearchQuery(value);
-                handleAddBarSearch(value);
-              }}
-              placeholder="Search for a bar to add..."
-              className="pl-9"
-            />
-            {isSearching && (
-              <Loader2 className="absolute right-3 top-2.5 h-4 w-4 animate-spin text-gray-400" />
-            )}
-          </div>
-
-          {addBarResults.length > 0 && (
-            <div className="max-h-52 overflow-auto rounded-lg border border-gray-200 bg-white">
-              {addBarResults.map((bar) => (
-                <div
-                  key={bar.id}
-                  onClick={() => setSelectedBarToAdd(bar)}
-                  className={`flex items-center gap-2 px-4 py-2.5 cursor-pointer transition-colors border-l-4 ${
-                    selectedBarToAdd?.id === bar.id
-                      ? 'bg-amber-50 border-[#FFC107]'
-                      : 'hover:bg-gray-50 border-transparent'
-                  }`}
-                >
-                  <MapPin className="h-4 w-4 text-gray-400 shrink-0" />
-                  <div>
-                    <div className="font-medium text-sm">{bar.displayName}</div>
-                    <div className="text-xs text-gray-500">{bar.formattedAddress}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {selectedBarToAdd && (
-            <div className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-xl">
-              <div className="font-medium text-sm text-gray-900">{selectedBarToAdd.displayName}</div>
-              <div className="text-xs text-gray-500 mb-3">{selectedBarToAdd.formattedAddress}</div>
-              <Button
-                className="w-full bg-[#FFC107] text-black hover:bg-[#ffd454] font-semibold"
-                onClick={handleAddBar}
-                disabled={isAddingBar}
-              >
-                {isAddingBar ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Adding Bar...
-                  </>
-                ) : (
-                  'Confirm & Add Bar'
-                )}
-              </Button>
-            </div>
-          )}
-
-          {addBarSearchQuery && addBarSearchQuery.length >= 3 && !isSearching && addBarResults.length === 0 && (
-            <div className="text-sm text-gray-500 text-center py-3">
-              No bars found for &quot;{addBarSearchQuery}&quot;
-            </div>
-          )}
+          <BarSearch onConfirm={handleAddBar} busy={isAddingBar} actionLabel="Add or open bar" />
         </div>
       )}
 
@@ -788,6 +527,8 @@ function BarWallContent() {
                       <img
                         src={result.imageUrl || result.url || result.processedUrl || '/placeholder-guinness.jpg'}
                         alt="Guinness pour"
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover transform hover:scale-105 transition-transform duration-300"
                         onError={(e) => { e.target.src = '/placeholder-guinness.jpg'; }}
                       />
