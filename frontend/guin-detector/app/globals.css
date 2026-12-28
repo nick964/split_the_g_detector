@@ -149,7 +149,7 @@ body {
   gap: 9px;
 }
 .hero h1 { font-size: clamp(3.6rem, 7.9vw, 6.45rem); line-height: 1.045; letter-spacing: -.05em; word-spacing: .025em; margin: 20px 0 34px; }
-.hero h1 span { position: relative; color: var(--green); }
+.hero h1 span { position: relative; color: var(--green); font-size: .72em; }
 .hero h1 svg { position: absolute; width: 85%; height: .23em; right: 1%; bottom: -.075em; color: var(--gold); transform: rotate(-1deg); }
 .hero-lead { font-size: clamp(1rem, 1.5vw, 1.19rem); max-width: 26em; color: #40514a; line-height: 1.55; text-wrap: pretty; }
 .hero-links { margin-top: 30px; gap: clamp(20px, 2.5vw, 38px); }

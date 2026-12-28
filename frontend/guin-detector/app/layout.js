@@ -20,7 +20,7 @@ const display = Fraunces({
 
 export const metadata = {
   title: "Split The G",
-  description: "Split the G. Get the A. Photograph your Guinness, score your split and find your pub on the Bar Wall.",
+  description: "Split the G. Get your Score. Photograph your Guinness, score your split and find your pub on the Bar Wall.",
 };
 
 export default function RootLayout({ children }) {

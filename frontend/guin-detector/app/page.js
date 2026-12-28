@@ -24,7 +24,7 @@ export default async function Home() {
       <section className="wrap hero">
         <div className="hero-copy">
           <p className="eyebrow"><Clover fill="currentColor" size={18} /> The Guinness Challenge</p>
-          <h1>Split the G.<br /><span>Get the A.
+          <h1>Split the G.<br /><span>Get your Score
             <svg aria-hidden="true" viewBox="0 0 340 28" preserveAspectRatio="none">
               <path fill="currentColor" d="M1 19Q109 -6 318 7L313 9 339 13Q170 6 17 28L22 23Z" />
             </svg>
