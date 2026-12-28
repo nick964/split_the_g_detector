@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { GET as nearby } from "../app/api/nearby-bars/route.js";
 import { GET as search } from "../app/api/search-bars/route.js";
 import { publicPour } from "../lib/public-pour.js";
-import { addToBarWall, pickPub, wallStats } from "../lib/bar-wall.js";
+import { addToBarWall, locationPermission, pickPub, wallStats } from "../lib/bar-wall.js";
 
 const center = { latitude: 38.931478, longitude: -74.921076 };
 const coordinates = new URLSearchParams({ lat: center.latitude, lon: center.longitude });
@@ -118,4 +118,19 @@ test("house stats include every tied split and handle a new wall", () => {
   assert.deepEqual(wallStats(pours), { record, tied: 2, grades: 3 });
   assert.deepEqual(wallStats([]), { record: undefined, tied: 0, grades: 0 });
   assert.equal(wallStats([{score: 0, letterGrade: "F"}]).record.score, 0);
+});
+
+test("the score screen checks existing permission without requesting a position", async t => {
+  const geolocation = { getCurrentPosition: t.mock.fn() };
+  for (const state of ["granted", "prompt", "denied"]) {
+    const permissions = { query: async ({ name }) => {
+      assert.equal(name, "geolocation");
+      return { state };
+    } };
+    assert.equal(await locationPermission({ geolocation, permissions }), state);
+  }
+  assert.equal(await locationPermission({ geolocation }), "prompt");
+  assert.equal(await locationPermission({ geolocation, permissions: { query() { throw new Error(); } } }), "prompt");
+  assert.equal(await locationPermission({}), "unavailable");
+  assert.equal(geolocation.getCurrentPosition.mock.callCount(), 0);
 });

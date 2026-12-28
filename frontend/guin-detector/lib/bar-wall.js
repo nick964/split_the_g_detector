@@ -37,3 +37,15 @@ export function wallStats(pours) {
     grades: pours.filter(pour => pour.letterGrade === "A").length,
   };
 }
+
+// Showing the score should never trigger a browser permission prompt.
+export async function locationPermission(browser) {
+  if (!browser.geolocation) return "unavailable";
+  try {
+    const permission = await browser.permissions.query({ name: "geolocation" });
+    return permission.state;
+  } catch {
+    // Browsers without the Permissions API can still locate on a tap.
+    return "prompt";
+  }
+}

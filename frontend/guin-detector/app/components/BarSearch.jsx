@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Check, Loader2, MapPin, Search } from "lucide-react";
+import { Check, Loader2, LocateFixed, MapPin, Search, Trophy } from "lucide-react";
+import { locationPermission } from "@/lib/bar-wall";
 
 function Distance({ meters }) {
   if (!Number.isFinite(meters)) return null;
@@ -25,11 +26,12 @@ function normalizeName(value) {
   return value.toLowerCase().replace(/['’]/g, "");
 }
 
-export default function BarSearch({ onConfirm, actionLabel = "Add to Bar Wall", busy }) {
+export default function BarSearch({ onConfirm, actionLabel = "Add to Bar Wall", busy, inline = false, initialNearby }) {
   const [location, setLocation] = useState(null);
-  const [nearby, setNearby] = useState([]);
+  const [nearby, setNearby] = useState(initialNearby ?? []);
+  const [editing, setEditing] = useState(false);
   const [nearbyError, setNearbyError] = useState("");
-  const [attempt, setAttempt] = useState(0);
+  const [attempt, setAttempt] = useState(inline ? 0 : 1);
   const [input, setInput] = useState("");
   const [matches, setMatches] = useState([]);
   const [searching, setSearching] = useState(false);
@@ -38,6 +40,20 @@ export default function BarSearch({ onConfirm, actionLabel = "Add to Bar Wall", 
   const [saveError, setSaveError] = useState("");
 
   useEffect(() => {
+    if (!inline || initialNearby || attempt) return;
+    let active = true;
+    locationPermission(navigator).then(state => {
+      if (!active) return;
+      if (state === "granted") setAttempt(1);
+      if (state === "denied" || state === "unavailable") {
+        setNearbyError("Location is off. Search by name or city.");
+      }
+    });
+    return () => { active = false; };
+  }, [inline, initialNearby, attempt]);
+
+  useEffect(() => {
+    if (!attempt) return;
     const controller = new AbortController();
     const { signal } = controller;
     function unavailable() {
@@ -102,7 +118,7 @@ export default function BarSearch({ onConfirm, actionLabel = "Add to Bar Wall", 
 
   function editSearch(value) {
     setInput(value);
-    setChoice(null);
+    if (!inline) setChoice(null);
     setSaveError("");
   }
 
@@ -115,9 +131,59 @@ export default function BarSearch({ onConfirm, actionLabel = "Add to Bar Wall", 
     }
   }
 
+  function locate() {
+    if (inline) setInput("");
+    setNearbyError("");
+    setAttempt(value => value + 1);
+  }
+
+  if (inline && selected && !editing) {
+    return (
+      <div className="text-center">
+        <div className="rounded-xl border border-[#e7d4a0] bg-white px-3 py-3" aria-live="polite">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+              {choice ? "Selected bar" : "Closest to you"}
+            </span>
+            <button type="button" className="text-sm font-semibold underline underline-offset-2"
+              disabled={busy} onClick={() => { setEditing(true); setSaveError(""); }}>Change bar</button>
+          </div>
+          <p className="mt-1 text-left font-bold">{selected.displayName}</p>
+          <div className="flex items-baseline justify-between gap-2 text-left text-sm text-stone-600">
+            <span>{selected.formattedAddress}</span>
+            <Distance meters={selected.distanceMeters} />
+          </div>
+        </div>
+        <p className="my-3 text-sm text-stone-700">Share your name, pint photo and score on this bar’s public leaderboard.</p>
+        <button type="button" disabled={busy} onClick={confirm} className="pub-button !w-full disabled:opacity-70">
+          {busy ? <Loader2 className="animate-spin" size={19} /> : <Trophy size={19} />}
+          {busy ? "Posting…" : "Post to Bar Wall"}
+        </button>
+        {saveError && <p role="alert" className="mt-3 text-sm text-red-700">{saveError}</p>}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3 text-left text-gray-900">
-      {selected && (
+      {inline && (
+        <div className="text-center">
+          {editing ? (
+            <button type="button" className="text-sm font-semibold underline" onClick={() => {
+              editSearch("");
+              setEditing(false);
+            }}>Keep {choice?.displayName || nearby[0]?.displayName}</button>
+          ) : (
+            <p className="text-sm text-stone-700">Find your bar to see how your split stacks up on the Bar Wall.</p>
+          )}
+          {!attempt && !nearby.length && !nearbyError && (
+            <button type="button" className="pub-button mt-4 !w-full" onClick={locate}>
+              <LocateFixed size={20} />Use my location
+            </button>
+          )}
+        </div>
+      )}
+      {!inline && selected && (
         <div className="rounded-xl border border-amber-300 bg-amber-50 p-3" aria-live="polite">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold uppercase tracking-wide text-[#0D3B1A]">
@@ -137,21 +203,18 @@ export default function BarSearch({ onConfirm, actionLabel = "Add to Bar Wall", 
       )}
 
       <div className="relative">
-        <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-500" />
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500" />
         <Input type="search" aria-label="Search bars and restaurants" autoComplete="off"
           value={input} disabled={busy} onChange={event => editSearch(event.target.value)}
-          placeholder="Search by name or city" className="pl-9" />
+          placeholder="Search by name or city" className={inline ? "rounded-full h-12 bg-white pl-10" : "pl-9"} />
       </div>
 
-      {!query && !nearby.length && !choice && (
+      {!query && !nearby.length && (!choice || editing) && (attempt > 0 || nearbyError) && (
         <div role="status" className="flex items-center gap-2 text-sm text-gray-600">
           {nearbyError ? (
             <>
               <span>{nearbyError}</span>
-              <button type="button" className="shrink-0 font-medium underline" onClick={() => {
-                setNearbyError("");
-                setAttempt(value => value + 1);
-              }}>Retry</button>
+              <button type="button" className="shrink-0 font-medium underline" onClick={locate}>Retry</button>
             </>
           ) : (
             <><Loader2 className="h-4 w-4 animate-spin" /> Finding nearby bars and restaurants…</>
@@ -174,6 +237,7 @@ export default function BarSearch({ onConfirm, actionLabel = "Add to Bar Wall", 
                 <button type="button" className="flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-amber-50"
                   disabled={busy} onClick={() => {
                     setChoice(place);
+                    setEditing(false);
                     setInput("");
                     setMatches([]);
                     setSaveError("");
