@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRouter} from "next/navigation";
 
-export function EmailSignInForm() {
+export function EmailSignInForm({ next = "/profile" }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -31,8 +31,8 @@ export function EmailSignInForm() {
         setError("Invalid email or password");
       }
       
-      if(result.status == 200) {
-        router.push("/profile");
+      if (result?.ok && !result.error) {
+        router.push(next);
       }
     } catch (error) {
       setError("An error occurred. Please try again.");
@@ -57,7 +57,7 @@ export function EmailSignInForm() {
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <Label htmlFor="password">Password</Label>
-          <Link href="/auth/forgot-password" className="text-sm text-[#FFC107] hover:underline">
+          <Link href="/auth/forgot-password" className="text-sm text-emerald-800 hover:underline">
             Forgot password?
           </Link>
         </div>

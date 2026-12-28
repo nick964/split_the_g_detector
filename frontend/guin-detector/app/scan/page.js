@@ -1,14 +1,14 @@
 "use client";
 
 import { useSession } from "next-auth/react";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import Link from "next/link";
 import Upload from "../components/upload";
 import GuinnessTimer from "../components/GuinnessTimer";
 import AnalysisLoader from "../components/AnalysisLoader";
-import { Beer, XCircle, MapPin, Check, Trophy } from "lucide-react";
-import { signIn } from "next-auth/react";
+import { XCircle, MapPin, Check, Trophy, Timer } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -24,7 +24,6 @@ function ProcessPageContent() {
   const { data: session, status } = useSession();
   const [isRecording, setIsRecording] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
-  const [timer, setTimer] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [analysisResult, setAnalysisResult] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -32,16 +31,6 @@ function ProcessPageContent() {
   const [postedBar, setPostedBar] = useState(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [isPosting, setIsPosting] = useState(false);
-
-  useEffect(() => {
-    let interval;
-    if (isRecording) {
-      interval = setInterval(() => {
-        setTimer((prev) => prev + 1);
-      }, 1000);
-    }
-    return () => clearInterval(interval);
-  }, [isRecording]);
 
   const formatTime = (time) => {
     const seconds = Math.floor(time / 1000);
@@ -58,6 +47,7 @@ function ProcessPageContent() {
   };
 
   const handleStart = () => {
+    setCurrentTime(0);
     setIsRecording(true);
     setShowUpload(false);
     setAnalysisResult(null);
@@ -67,10 +57,6 @@ function ProcessPageContent() {
   const handleStop = () => {
     setIsRecording(false);
     setShowUpload(true);
-  };
-
-  const handleTimeUpdate = (time) => {
-    setCurrentTime(time);
   };
 
   const handleImageUploaded = async (imageData) => {
@@ -145,12 +131,12 @@ function ProcessPageContent() {
 
   if (!session) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4">
-        <h2 className="text-xl font-semibold">
-          Please sign in to analyze your G split
-        </h2>
-        <Button onClick={() => signIn()}>Sign In</Button>
-      </div>
+      <section className="wrap page-pad text-center">
+        <img className="mx-auto w-52" src="/cheers.webp" alt="" />
+        <h1 className="page-title">Go for the A.</h1>
+        <p className="my-5 mx-auto max-w-sm text-stone-600">Sign in to scan your Guinness, save your score and join Daily Champs.</p>
+        <Link className="pub-button mx-auto" href="/auth/signin?next=scan">Sign in to split the G</Link>
+      </section>
     );
   }
 
@@ -171,26 +157,25 @@ function ProcessPageContent() {
             </button>
           </div>
         )}
-      <Card className="w-full">
+      <Card className="w-full rounded-2xl shadow-sm">
         <CardHeader className="text-center">
-          <CardTitle className="text-2xl font-bold flex items-center justify-center gap-2">
-            <Beer className="h-6 w-6 text-[#FFC107]" />
-            Split the G Challenge
+          {!analysisResult && !isRecording && !showUpload && (
+            <img src="/cheers.webp" className="mx-auto w-36" alt="" />
+          )}
+          <CardTitle className="display text-4xl">
+            {analysisResult ? (analysisResult.analyzeResult.letterGrade === "A" ? "You got the A!" : "Your split")
+              : showUpload ? "Snap your pint" : isRecording ? "Aim for the G" : "Split the G"}
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-6">
           {!isRecording && !showUpload && !analysisResult && (
-            <div className="text-center space-y-4">
-              <p className="text-lg text-gray-600">
-                Ready to test your G splitting skills? Click start when
-                you begin your sip!
+            <div className="text-center">
+              <p className="text-stone-600 mx-auto max-w-sm mb-6">
+                Start the timer as you lift your pint. Aim for the center of the G, then snap a photo to get your grade.
               </p>
-              <Button
-                onClick={handleStart}
-                className="bg-[#FFC107] text-black hover:bg-[#ffd454] text-lg px-8 py-6"
-              >
-                Start Recording
-              </Button>
+              <button onClick={handleStart} className="pub-button mx-auto">
+                <Timer size={20} />Start Recording
+              </button>
             </div>
           )}
 
@@ -198,9 +183,9 @@ function ProcessPageContent() {
             <div className="text-center space-y-4">
                 <GuinnessTimer 
                   isRecording={isRecording} 
-                  onTimeUpdate={handleTimeUpdate}
+                  onTimeUpdate={setCurrentTime}
                 />
-                <p className="text-gray-600">Take your time, savor the moment...</p>
+                <p className="text-gray-600">Stop the timer when you set your pint down.</p>
                 <Button 
                   onClick={handleStop}
                   className="bg-red-500 hover:bg-red-600 text-white"
@@ -217,7 +202,7 @@ function ProcessPageContent() {
                   Time: {formatTime(currentTime)}
                 </p>
                 <p className="text-gray-600">
-                  Now, let's see how well you split the G!
+                  Keep the glass upright and the full Guinness logo in view.
                 </p>
               </div>
               <Upload onImageUploaded={handleImageUploaded} 
@@ -228,57 +213,18 @@ function ProcessPageContent() {
 
           {!error && analysisResult && (
             <div className="text-center space-y-6">
-              <h3 className="text-xl font-bold">Results</h3>
-              <div className="bg-gray-50 p-6 rounded-lg space-y-6">
-
-                {/* Letter Grade */}
-                <div className="mb-2 relative">
-                  <h4 className="text-gray-600 mb-2">Grade</h4>
-                  <div className="relative inline-block">
-                    <span className="text-6xl font-bold text-[#FFC107] animate-grade-pop grade-glow score-stroke">
-                    {analysisResult.analyzeResult.letterGrade}
-                    </span>
-                    <div className="absolute inset-0 animate-ping opacity-75">
-                      <span className="text-6xl font-bold text-[#FFC107] opacity-0">
-                      {analysisResult.analyzeResult.letterGrade}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Score */}
-                <div className="mb-">
-                  <h4 className="text-gray-600 mb-2">Accuracy</h4>
-                  <div className="relative">
-                    <span className="text-4xl font-bold text-[#FFC107] animate-score-slide score-stroke inline-block">
-                      {(analysisResult.analyzeResult.score * 100).toFixed(1)}%
-                    </span>
-                  </div>
-                </div>
-
-
-                {/* Time */}
-                <p className="text-xl text-gray-600">
-                  Time: {formatTime(currentTime)}
-                </p>
-
-                {/* Processed Image */}
-                <div className="mt-4">
-                  <h4 className="text-gray-800 mb-2">Calculated Image</h4>
-                  <div className="relative w-80 mx-auto">
-                    <img
-                      src={analysisResult.analyzeResult.processedUrl}
-                      alt="Processed Guinness pour"
-                      className="rounded-lg shadow-md"
-                    />
-                  </div>
-                </div>
+              <div className="flex flex-wrap items-center justify-evenly gap-3 p-3 rounded-xl bg-amber-50">
+                <div>Grade<strong className="block display text-4xl text-emerald-800 animate-grade-pop">{analysisResult.analyzeResult.letterGrade}</strong></div>
+                <div>Accuracy<strong className="block display text-3xl">{(analysisResult.analyzeResult.score * 100).toFixed(1)}%</strong></div>
+                <div>Time<strong className="block display text-2xl">{formatTime(currentTime)}</strong></div>
               </div>
+              <img src={analysisResult.analyzeResult.processedUrl} alt="Foam line measured against the center of the G"
+                className="rounded-xl max-h-[46dvh] mx-auto object-contain" />
 
               <div className="flex flex-col sm:flex-row gap-3 justify-center">
                 <Button
                   onClick={handleTryAgain}
-                  className="bg-[#FFC107] text-black hover:bg-[#ffd454]"
+                  variant="outline"
                 >
                   Try Again
                 </Button>
@@ -286,34 +232,7 @@ function ProcessPageContent() {
                 {!postedBar && (
                   <Dialog open={pickerOpen} onOpenChange={open => !isPosting && setPickerOpen(open)}>
                     <DialogTrigger asChild>
-                      <Button 
-                        className="relative overflow-hidden bg-gradient-to-r from-[#1e3a8a] to-[#0D3B1A] text-white hover:from-[#0D3B1A] hover:to-[#1e3a8a] shadow-lg transition-all duration-300 transform hover:scale-105 border-2 border-[#FFC107] group px-6"
-                      >
-                        {/* Animated background effects */}
-                        <span className="absolute inset-0 w-full h-full opacity-20">
-                          <span className="absolute top-0 left-0 w-full h-full bg-white opacity-0 group-hover:opacity-10 transition-opacity duration-300"></span>
-                          <span className="absolute -bottom-2 left-1/2 transform -translate-x-1/2 w-12 h-12 rounded-full bg-[#FFC107] blur-xl opacity-50 animate-pulse"></span>
-                        </span>
-                        
-                        {/* Icon with animation */}
-                        <span className="relative flex items-center gap-2">
-                          <span className="relative">
-                            <MapPin className="h-5 w-5 text-[#FFC107] group-hover:animate-bounce" />
-                            <span className="absolute -top-1 -right-1 w-2 h-2 bg-[#FFC107] rounded-full animate-ping opacity-75"></span>
-                          </span>
-                          
-                          {/* Text with shine effect */}
-                          <span className="font-bold relative inline-block">
-                            Add To Bar Wall
-                            <span className="absolute inset-0 w-full h-full bg-gradient-to-r from-transparent via-white to-transparent opacity-0 group-hover:opacity-30 animate-shine"></span>
-                          </span>
-                          
-                          {/* Bonus message */}
-                          <span className="ml-1 bg-[#FFC107] text-black text-xs px-2 py-0.5 rounded-full font-bold animate-pulse">
-                            🏆 New!
-                          </span>
-                        </span>
-                      </Button>
+                      <Button className="rounded-full px-6"><MapPin />Add To Bar Wall</Button>
                     </DialogTrigger>
                     <DialogContent className="max-h-[90dvh] w-[94vw] max-w-md overflow-y-auto rounded-xl"
                       onOpenAutoFocus={event => event.preventDefault()}>
@@ -332,31 +251,9 @@ function ProcessPageContent() {
                 )}
                 
                 {postedBar && (
-                  <div className="mt-4 p-4 bg-gradient-to-r from-green-100 to-emerald-100 rounded-lg border border-green-200 shadow-md relative overflow-hidden group">
-                    <div className="absolute inset-0 bg-success-pattern opacity-5"></div>
-                    <div className="absolute -bottom-2 right-0 text-4xl opacity-20 transform rotate-12 group-hover:scale-110 transition-transform duration-300">
-                      🏆
-                    </div>
-                    <div className="flex items-start gap-3">
-                      <div className="w-10 h-10 rounded-full bg-green-500/20 flex items-center justify-center flex-shrink-0">
-                        <Check className="h-5 w-5 text-green-600" />
-                      </div>
-                      <div className="flex-grow">
-                        <p className="font-semibold text-green-800">Successfully added to {postedBar.displayName}!</p>
-                        <div className="mt-2 flex items-center justify-between">
-                          <div className="flex items-center space-x-2">
-                            <MapPin className="h-4 w-4 text-gray-500" />
-                            <span className="text-sm text-gray-600">{postedBar.displayName}</span>
-                          </div>
-                          <a 
-                            href={`/bar-wall?bar=${postedBar.id}`}
-                            className="text-sm text-[#FFC107] hover:text-[#ffd454] cursor-pointer z-10 relative"
-                          >
-                            View On Bar Wall
-                          </a>
-                        </div>
-                      </div>
-                    </div>
+                  <div className="rounded-xl bg-green-50 p-3 text-green-900">
+                    <p className="font-semibold"><Check className="inline h-4 w-4" /> Successfully added to {postedBar.displayName}!</p>
+                    <Link href={`/bar-wall?bar=${postedBar.id}`} className="underline">View on Bar Wall</Link>
                   </div>
                 )}
               </div>

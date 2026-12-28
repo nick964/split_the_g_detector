@@ -18,10 +18,9 @@ export default function DisabledCrawlLocationPage() {
   }, [router]);
 
   return (
-    <div className="container mx-auto px-4 py-8 flex justify-center items-center min-h-[60vh]" 
-      style={{ background: 'url("https://www.transparenttextures.com/patterns/classy-fabric.png")', backgroundColor: '#F5F5F5' }}>
-      <Card className="border-4 border-[#0D3B1A] shadow-xl max-w-md w-full">
-        <CardHeader className="bg-[#0D3B1A] text-white">
+    <div className="container mx-auto px-4 py-8 flex justify-center items-center min-h-[60vh]">
+      <Card className="shadow-sm max-w-md w-full">
+        <CardHeader className="bg-amber-50 text-emerald-900">
           <CardTitle className="text-2xl font-bold flex items-center">
             <Beer className="h-6 w-6 text-[#FFC107] mr-2" />
             Page Disabled

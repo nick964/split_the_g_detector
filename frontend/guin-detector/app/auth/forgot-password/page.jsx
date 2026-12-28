@@ -37,10 +37,10 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen w-full">
-      <Card className="w-full max-w-md">
+    <div className="flex items-center justify-center min-h-[70dvh] w-full px-4 py-10">
+      <Card className="w-full max-w-md rounded-2xl shadow-sm">
         <CardHeader className="space-y-3">
-          <CardTitle className="text-2xl font-bold text-center">
+          <CardTitle className="display text-3xl text-center">
             {isSent ? "Check your email" : "Forgot your password?"}
           </CardTitle>
           <CardDescription className="text-center">
@@ -75,7 +75,7 @@ export default function ForgotPasswordPage() {
             </form>
           )}
           <p className="text-center text-sm">
-            <Link href="/auth/signin" className="text-[#FFC107] hover:underline font-semibold">
+            <Link href="/auth/signin" className="text-emerald-800 hover:underline font-semibold">
               Back to sign in
             </Link>
           </p>

@@ -3,14 +3,14 @@
 import { useSession } from "next-auth/react";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
-import { Beer, MapPin, Clock, Trophy, User, Star, Search, Loader2, Navigation, Hash, Phone, Globe, X } from "lucide-react";
-import { signIn } from "next-auth/react";
+import { Card } from "@/components/ui/card";
+import { Beer, MapPin, Search, Loader2, Phone, Globe, X } from "lucide-react";
+
 import Link from "next/link";
-import { useRouter, usePathname } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/use-toast";
-import Image from "next/image";
+import PourGallery from "../components/PourGallery";
 import { Input } from "@/components/ui/input";
 import dynamic from "next/dynamic";
 import BarSearch from "../components/BarSearch";
@@ -28,40 +28,8 @@ const BarMap = dynamic(
     ),
   }
 );
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-
-function formatTime(time) {
-  if (!time) return "N/A";
-  const seconds = Math.floor(time / 1000);
-  const milliseconds = Math.floor((time % 1000) / 10);
-  return `${seconds}.${milliseconds.toString().padStart(2, '0')}s`;
-}
-
-function formatDate(timestamp) {
-  if (!timestamp) return "Unknown date";
-  try {
-    // Handle Firestore Timestamp by converting to JS Date
-    const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
-    return date.toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    });
-  } catch (error) {
-    console.error("Error formatting date:", error);
-    return "Invalid date";
-  }
-}
-
 function BarWallContent() {
-  const { data: session, status } = useSession();
-  const router = useRouter();
+  const { status } = useSession();
   const pathname = usePathname();
   const [barResults, setBarResults] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -69,10 +37,6 @@ function BarWallContent() {
   const [availableBars, setAvailableBars] = useState([]);
   const [loadingBars, setLoadingBars] = useState(true);
   const [barPhoto, setBarPhoto] = useState(null);
-  const [selectedPour, setSelectedPour] = useState(null);
-  const [imageModalOpen, setImageModalOpen] = useState(false);
-  const [imageLoading, setImageLoading] = useState(false);
-  const [selectedImage, setSelectedImage] = useState(null);
   const [searchValue, setSearchValue] = useState('');
   const [isAddBarOpen, setIsAddBarOpen] = useState(false);
   const [isAddingBar, setIsAddingBar] = useState(false);
@@ -213,20 +177,6 @@ function BarWallContent() {
     fetchBarDetails(barId);
   }, [pathname, fetchBarDetails]);
 
-  const handlePourClick = (pour) => {
-    setSelectedPour(pour);
-    if (pour.imageUrl) {
-      setSelectedImage(pour.imageUrl);
-      setImageModalOpen(true);
-    }
-  };
-
-  const handleImageModalClose = () => {
-    setImageModalOpen(false);
-    setSelectedImage(null);
-    setImageLoading(false);
-  };
-
   const handleAddBar = async (place) => {
     setIsAddingBar(true);
     try {
@@ -254,21 +204,14 @@ function BarWallContent() {
   }
 
   return (
-    <div className="container mx-auto px-4 py-8 max-w-6xl">
-
-      {/* Header */}
-      <div className="mb-6 text-center">
-        <h1 className="text-4xl font-bold mb-2 flex items-center justify-center gap-3">
-          <Beer className="h-9 w-9 text-[#FFC107]" />
-          Wall of Fame
-        </h1>
-        <p className="text-gray-500">
-          The best Guinness splits at bars around the world{availableBars.length > 0 && ` · ${availableBars.length} bars`}
-        </p>
+    <div className="wrap page-pad">
+      <div className="mb-7 text-center">
+        <h1 className="page-title">Bar Wall</h1>
+        <p className="mt-3 text-stone-600">Find your local among {availableBars.length ? availableBars.length.toLocaleString() : ""} pubs and bars around the world.</p>
       </div>
 
       {/* Map — full-bleed on mobile, taller for easier navigation */}
-      <div className="relative h-[62vh] min-h-[420px] md:h-[540px] -mx-4 sm:mx-0 sm:rounded-2xl overflow-hidden border-y sm:border border-gray-200 shadow-md mb-5">
+      <div className="relative h-[40vh] min-h-[280px] md:h-[390px] -mx-4 sm:mx-0 sm:rounded-2xl overflow-hidden border-y sm:border border-gray-200 shadow-md mb-5">
         <BarMap
           bars={availableBars}
           onBarSelect={handleBarChange}
@@ -402,10 +345,10 @@ function BarWallContent() {
                     src={barPhoto}
                     alt={selectedBar.name}
                     className="w-full h-full object-cover"
-                    onError={(e) => { e.target.src = '/placeholder-bar.jpg'; }}
+                    onError={() => setBarPhoto(null)}
                   />
                 ) : (
-                  <div className="flex items-center justify-center h-full bg-gray-900">
+                  <div className="flex items-center justify-center h-full bg-amber-100">
                     <Beer className="h-20 w-20 text-[#FFC107] opacity-30" />
                   </div>
                 )}
@@ -448,168 +391,15 @@ function BarWallContent() {
         </div>
       )}
 
-      {/* Brick Wall */}
-      <div className="relative p-6 rounded-2xl" style={{
-        backgroundImage: "url('https://www.transparenttextures.com/patterns/brick-wall.png')",
-        backgroundColor: "#8B4513",
-        boxShadow: "inset 0 0 15px rgba(0,0,0,0.5)"
-      }}>
-        <div className="absolute inset-0 bg-black opacity-10 rounded-2xl pointer-events-none" />
-
-        {/* Bar Name Sign */}
-        {selectedBar && (
-          <div className="relative mb-8 mx-auto w-fit p-6 bg-[#2e1a0e] text-[#FFC107] border-4 border-[#8B4513] rounded shadow-lg transform -rotate-1" style={{
-            boxShadow: "0 4px 8px rgba(0,0,0,0.5)"
-          }}>
-            <h2 className="text-2xl md:text-3xl font-bold text-center font-serif tracking-wide" style={{
-              textShadow: "2px 2px 4px rgba(0,0,0,0.3)",
-              fontFamily: "Playfair Display, Georgia, serif",
-              letterSpacing: "0.05em"
-            }}>
-              {selectedBar.name}
-            </h2>
-            <div className="absolute -top-3 -left-3 w-6 h-6 rounded-full bg-[#5c3a21] border-2 border-[#8B4513]" style={{ boxShadow: "2px 2px 4px rgba(0,0,0,0.2)" }} />
-            <div className="absolute -top-3 -right-3 w-6 h-6 rounded-full bg-[#5c3a21] border-2 border-[#8B4513]" style={{ boxShadow: "2px 2px 4px rgba(0,0,0,0.2)" }} />
-            <div className="absolute top-2 left-2 w-3 h-3 border-t-2 border-l-2 border-[#FFC107] opacity-40" />
-            <div className="absolute top-2 right-2 w-3 h-3 border-t-2 border-r-2 border-[#FFC107] opacity-40" />
-            <div className="absolute bottom-2 left-2 w-3 h-3 border-b-2 border-l-2 border-[#FFC107] opacity-40" />
-            <div className="absolute bottom-2 right-2 w-3 h-3 border-b-2 border-r-2 border-[#FFC107] opacity-40" />
-          </div>
-        )}
-
-        {/* Loading */}
-        {loading && (
-          <div className="flex justify-center items-center py-12">
-            <div className="flex flex-col items-center">
-              <Loader2 className="h-12 w-12 animate-spin text-white mb-4" />
-              <p className="text-white">Loading Guinness pours...</p>
-            </div>
-          </div>
-        )}
-
-        {/* Pour Grid */}
-        {!loading && barResults.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 relative">
-            {barResults.map((result) => (
-              <Card
-                key={result.id}
-                className="bg-[#2e1a0e] border-0 transform hover:-translate-y-1 transition-all duration-300 cursor-pointer"
-                style={{ boxShadow: "0 8px 16px rgba(0,0,0,0.4)" }}
-                onClick={() => handlePourClick(result)}
-              >
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-xl flex justify-between items-center text-[#FFC107]">
-                    <span className="flex items-center min-w-0">
-                      <Trophy className={`h-5 w-5 mr-2 shrink-0 ${
-                        result.letterGrade === "A+" ? "text-yellow-500" :
-                        result.letterGrade?.startsWith("A") ? "text-yellow-400" :
-                        result.letterGrade?.startsWith("B") ? "text-blue-500" :
-                        "text-gray-500"
-                      }`} />
-                      <span className="truncate">{result.userName || "Anonymous"}</span>
-                    </span>
-                    <div className="relative w-14 h-14 flex items-center justify-center shrink-0 ml-2">
-                      <div className="absolute inset-0 bg-[#FFC107] rounded-full transform rotate-12 opacity-20" />
-                      <span className="relative text-3xl font-bold font-serif z-10" style={{ textShadow: "2px 2px 4px rgba(0,0,0,0.3)" }}>
-                        {result.letterGrade || "?"}
-                      </span>
-                    </div>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="pt-0">
-                  <div className="relative p-3 bg-[#5c3a21] rounded-lg shadow-inner mb-3" style={{
-                    boxShadow: "inset 0 0 10px rgba(0,0,0,0.5), 0 4px 8px rgba(0,0,0,0.3)"
-                  }}>
-                    <div className="aspect-[3/4] overflow-hidden rounded-md" style={{
-                      border: "8px solid #8B4513",
-                      boxShadow: "inset 0 0 10px rgba(0,0,0,0.5)"
-                    }}>
-                      <img
-                        src={result.imageUrl || result.url || result.processedUrl || '/placeholder-guinness.jpg'}
-                        alt="Guinness pour"
-                        loading="lazy"
-                        decoding="async"
-                        className="w-full h-full object-cover transform hover:scale-105 transition-transform duration-300"
-                        onError={(e) => { e.target.src = '/placeholder-guinness.jpg'; }}
-                      />
-                    </div>
-                    <div className="absolute -top-2 left-1/2 -translate-x-1/2 w-4 h-4 bg-gray-600 rounded-full" style={{ boxShadow: "0 2px 4px rgba(0,0,0,0.3)" }} />
-                  </div>
-                  <div className="space-y-1.5 text-sm text-[#FFC107]">
-                    <p className="flex items-center bg-[#1a0f07] px-3 py-1.5 rounded">
-                      <Star className="h-4 w-4 mr-2 text-yellow-500 shrink-0" />
-                      <span className="font-semibold mr-2">Score:</span>
-                      <span className="font-mono">{(result.score * 100).toFixed(1)}%</span>
-                    </p>
-                    <p className="flex items-center bg-[#1a0f07] px-3 py-1.5 rounded">
-                      <Clock className="h-4 w-4 mr-2 text-gray-400 shrink-0" />
-                      <span className="font-semibold mr-2">Time:</span>
-                      <span className="font-mono">{formatTime(result.time)}</span>
-                    </p>
-                  </div>
-                </CardContent>
-                <CardFooter className="pt-0 text-xs text-[#FFC107] opacity-70 italic">
-                  Poured on {formatDate(result.timestamp)}
-                </CardFooter>
-              </Card>
-            ))}
-          </div>
-        )}
-
-        {/* Empty State */}
-        {!loading && barResults.length === 0 && selectedBar && (
-          <div className="text-center py-12 relative">
-            <div className="bg-[#2e1a0e] p-8 rounded-lg inline-block transform -rotate-1" style={{ boxShadow: "0 4px 8px rgba(0,0,0,0.3)" }}>
-              <p className="text-[#FFC107] text-xl font-serif mb-3">No pours at {selectedBar.name} yet!</p>
-              <p className="text-[#FFC107] opacity-80 mb-6 text-sm">Be the first to add your pour to the wall.</p>
-              <Link href="/scan">
-                <Button className="bg-[#FFC107] text-black hover:bg-[#ffd454]">
-                  Record Your Pour
-                </Button>
-              </Link>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Add Pour CTA */}
-      <div className="mt-8 text-center">
-        <Link href="/scan">
-          <Button className="bg-[#FFC107] text-black hover:bg-[#ffd454] text-lg px-8 py-3 rounded-xl font-semibold">
-            Add Your Pour to the Wall
-          </Button>
-        </Link>
-      </div>
-
-      {/* Image Modal */}
-      {imageModalOpen && selectedImage && (
-        <div
-          className="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50 p-4"
-          onClick={handleImageModalClose}
-        >
-          <div className="relative max-w-3xl max-h-[90vh] w-full">
-            {imageLoading && (
-              <div className="absolute inset-0 flex items-center justify-center">
-                <Loader2 className="h-8 w-8 animate-spin text-white" />
-              </div>
-            )}
-            <Image
-              src={selectedImage}
-              alt="Guinness pour"
-              width={800}
-              height={800}
-              className="object-contain w-full h-auto max-h-[90vh]"
-              onLoadingComplete={() => setImageLoading(false)}
-              onLoadStart={() => setImageLoading(true)}
-            />
-            <button
-              className="absolute top-2 right-2 bg-black bg-opacity-60 hover:bg-opacity-80 text-white rounded-full w-9 h-9 flex items-center justify-center transition-colors"
-              onClick={handleImageModalClose}
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
+      {loading ? (
+        <p role="status" className="py-8 text-center">Loading splits…</p>
+      ) : (
+        <>
+          {barResults.length > 0 ? <PourGallery pours={barResults} /> : selectedBar && (
+            <h2 className="text-center text-2xl">Be the first to split the G at {selectedBar.name}.</h2>
+          )}
+          <Link href="/scan" className="pub-button mx-auto mt-8">Add your split</Link>
+        </>
       )}
     </div>
   );

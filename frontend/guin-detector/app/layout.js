@@ -1,4 +1,4 @@
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Fraunces } from "next/font/google";
 import "./globals.css";
 import SessionWrapper from "./components/SessionWrapper";
 import { Navbar } from "./components/navbar";
@@ -13,14 +13,14 @@ const geistSans = Geist({
   subsets: ["latin"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const display = Fraunces({
+  variable: "--font-display",
   subsets: ["latin"],
 });
 
 export const metadata = {
   title: "Split The G",
-  description: "Web app that lets you track your guinness scores",
+  description: "Split the G. Get the A. Photograph your Guinness, score your split and find your pub on the Bar Wall.",
 };
 
 export default function RootLayout({ children }) {
@@ -36,7 +36,7 @@ export default function RootLayout({ children }) {
         <meta name="google-adsense-account" content="ca-pub-8223624320389984"></meta>
       </head>
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased flex flex-col min-h-screen`}
+        className={`${geistSans.variable} ${display.variable} antialiased flex flex-col min-h-screen`}
       >
         <SessionWrapper>
           <FirebaseAuthProvider>

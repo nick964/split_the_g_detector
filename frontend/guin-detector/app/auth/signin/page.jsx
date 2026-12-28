@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { signIn } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,35 +10,33 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Beer } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { EmailSignInForm } from "@/app/components/auth/EmailSignInForm";
 import { EmailSignUpForm } from "@/app/components/auth/EmailSignUpForm";
 
-export default function SignInPage() {
+function SignInContent() {
   const [isSignUp, setIsSignUp] = useState(false);
-  const router = useRouter();
+  const next = useSearchParams().get("next") === "scan" ? "/scan" : undefined;
 
   const handleGoogleSignIn = async () => {
-    await signIn("google", { callbackUrl: "/" });
+    await signIn("google", { callbackUrl: next || "/" });
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen w-full">
-      <Card className="w-full max-w-md">
+    <div className="flex items-center justify-center min-h-[70dvh] w-full px-4 py-10">
+      <Card className="w-full max-w-md rounded-2xl shadow-sm">
         <CardHeader className="space-y-3">
           <div className="flex items-center justify-center gap-2">
-            <Beer className="h-8 w-8 text-[#FFC107]" />
-            <CardTitle className="text-2xl font-bold text-center">
-              Welcome to Split The G
+            <Beer className="h-8 w-8 text-emerald-800" />
+            <CardTitle className="display text-3xl text-center">
+              Split the G
             </CardTitle>
           </div>
           <CardDescription className="text-center">
             {isSignUp
               ? "Create an account to start tracking your splits"
-              : "Sign in to continue your Guinness journey"}
+              : "Sign in to score your pint and save your splits."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -72,7 +70,7 @@ export default function SignInPage() {
                 <span className="w-full border-t" />
               </div>
               <div className="relative flex justify-center text-xs uppercase">
-                <span className="bg-background px-2 text-muted-foreground">
+                <span className="bg-white px-2 text-muted-foreground">
                   Or continue with email
                 </span>
               </div>
@@ -80,7 +78,7 @@ export default function SignInPage() {
           </div>
 
           {/* Email Sign In/Up Forms */}
-          {isSignUp ? <EmailSignUpForm /> : <EmailSignInForm />}
+          {isSignUp ? <EmailSignUpForm next={next} /> : <EmailSignInForm next={next} />}
 
           {/* Toggle Sign In/Up */}
           <div className="text-center text-sm">
@@ -89,7 +87,7 @@ export default function SignInPage() {
                 Already have an account?{" "}
                 <button
                   onClick={() => setIsSignUp(false)}
-                  className="text-[#FFC107] hover:underline font-semibold"
+                  className="text-emerald-800 hover:underline font-semibold"
                 >
                   Sign in
                 </button>
@@ -99,7 +97,7 @@ export default function SignInPage() {
                 Don't have an account?{" "}
                 <button
                   onClick={() => setIsSignUp(true)}
-                  className="text-[#FFC107] hover:underline font-semibold"
+                  className="text-emerald-800 hover:underline font-semibold"
                 >
                   Sign up
                 </button>
@@ -110,4 +108,8 @@ export default function SignInPage() {
       </Card>
     </div>
   );
+}
+
+export default function SignInPage() {
+  return <Suspense fallback={<p className="p-10 text-center">Loading sign in…</p>}><SignInContent /></Suspense>;
 }

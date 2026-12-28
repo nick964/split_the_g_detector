@@ -301,7 +301,7 @@ function ProfilePageContent() {
   return (
     <div className="max-w-6xl mx-auto px-4 py-8 space-y-8">
       {/* Profile Header */}
-      <div className="bg-black text-white rounded-lg p-8 flex flex-col md:flex-row items-center gap-6">
+      <div className="bg-amber-50 border rounded-2xl p-6 flex flex-col md:flex-row items-center gap-6">
         {/* Clickable avatar */}
         <label className="relative cursor-pointer group flex-shrink-0">
           <input
@@ -312,10 +312,10 @@ function ProfilePageContent() {
             disabled={isUploadingAvatar}
           />
           <img
-            src={userData?.image || "/placeholder-avatar.jpg"}
+            src={userData?.image || "/cheers.webp"}
             alt={userData?.name}
             className="w-24 h-24 rounded-full border-4 border-[#FFC107] object-cover"
-            onError={(e) => { e.target.src = "/placeholder-avatar.jpg"; }}
+            onError={(e) => { e.target.src = "/cheers.webp"; }}
           />
           {/* Overlay */}
           <div className="absolute inset-0 rounded-full bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
@@ -326,10 +326,10 @@ function ProfilePageContent() {
             )}
           </div>
         </label>
-        <div className="text-center md:text-left">
+        <div className="text-center md:text-left min-w-0 break-words">
           <h1 className="text-3xl font-bold">{userData?.name}</h1>
-          <p className="text-gray-300">{userData?.email}</p>
-          <p className="text-sm text-gray-400 mt-2">
+          <p className="text-stone-600">{userData?.email}</p>
+          <p className="text-sm text-stone-600 mt-2">
             Member since {userData?.createdAt && userData?.createdAt.seconds ? 
               new Date(userData.createdAt.seconds * 1000).toLocaleDateString() : 
               'Unknown date'}
@@ -338,12 +338,12 @@ function ProfilePageContent() {
       </div>
 
       {/* Statistics Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="bg-white">
-          <CardContent className="pt-6">
+          <CardContent className="p-4">
             <div className="flex items-center gap-4">
-              <div className="bg-black rounded-full p-3">
-                <Beer className="h-6 w-6 text-[#FFC107]" />
+              <div className="bg-amber-100 rounded-full p-3 hidden sm:block">
+                <Beer className="h-6 w-6 text-emerald-800" />
               </div>
               <div>
                 <p className="text-sm text-gray-500">Total Pours</p>
@@ -354,10 +354,10 @@ function ProfilePageContent() {
         </Card>
 
         <Card className="bg-white">
-          <CardContent className="pt-6">
+          <CardContent className="p-4">
             <div className="flex items-center gap-4">
-              <div className="bg-black rounded-full p-3">
-                <Target className="h-6 w-6 text-[#FFC107]" />
+              <div className="bg-amber-100 rounded-full p-3 hidden sm:block">
+                <Target className="h-6 w-6 text-emerald-800" />
               </div>
               <div>
                 <p className="text-sm text-gray-500">Average Score</p>
@@ -368,10 +368,10 @@ function ProfilePageContent() {
         </Card>
 
         <Card className="bg-white">
-          <CardContent className="pt-6">
+          <CardContent className="p-4">
             <div className="flex items-center gap-4">
-              <div className="bg-black rounded-full p-3">
-                <Trophy className="h-6 w-6 text-[#FFC107]" />
+              <div className="bg-amber-100 rounded-full p-3 hidden sm:block">
+                <Trophy className="h-6 w-6 text-emerald-800" />
               </div>
               <div>
                 <p className="text-sm text-gray-500">Best Score</p>
@@ -382,10 +382,10 @@ function ProfilePageContent() {
         </Card>
 
         <Card className="bg-white">
-          <CardContent className="pt-6">
+          <CardContent className="p-4">
             <div className="flex items-center gap-4">
-              <div className="bg-black rounded-full p-3">
-                <Clock className="h-6 w-6 text-[#FFC107]" />
+              <div className="bg-amber-100 rounded-full p-3 hidden sm:block">
+                <Clock className="h-6 w-6 text-emerald-800" />
               </div>
               <div>
                 <p className="text-sm text-gray-500">Fastest Time</p>
@@ -408,14 +408,14 @@ function ProfilePageContent() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {guinnessData.map((item) => (
             <Card 
               key={item.id} 
               className="overflow-hidden group relative"
             >
               <div 
-                className="aspect-video relative cursor-pointer"
+                className="aspect-square relative cursor-pointer"
                 onClick={() => setSelectedPour(item)}
               >
                 <img
@@ -424,13 +424,13 @@ function ProfilePageContent() {
                   className="absolute inset-0 w-full h-full object-cover"
                 />
               </div>
-              <CardContent className="pt-6">
-                <div className="flex justify-between items-center mb-2">
-                  <div className="text-2xl font-bold text-[#FFC107]">
+              <CardContent className="p-4">
+                <div className="flex flex-wrap justify-between items-center mb-2">
+                  <div className="text-2xl font-bold text-emerald-800">
                     {(item.score * 100).toFixed(1)}%
                   </div>
                   {item.sipLength && (
-                    <div className="text-xl font-bold text-[#FFC107]">
+                    <div className="text-xl font-bold text-emerald-800">
                       Time: {formatTime(item.sipLength)}
                     </div>
                   )}
@@ -449,7 +449,7 @@ function ProfilePageContent() {
                         setIsAddToBarOpen(true);
                       }}
                     >
-                      <MapPin className="h-4 w-4 text-[#FFC107] flex-shrink-0" />
+                      <MapPin className="h-4 w-4 text-emerald-800 flex-shrink-0" />
                       <span className="truncate">
                         {item.barName ? item.barName : "Add To Bar!"}
                       </span>

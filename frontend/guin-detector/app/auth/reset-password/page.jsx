@@ -61,10 +61,10 @@ export default function ResetPasswordPage() {
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen w-full">
-      <Card className="w-full max-w-md">
+    <div className="flex items-center justify-center min-h-[70dvh] w-full px-4 py-10">
+      <Card className="w-full max-w-md rounded-2xl shadow-sm">
         <CardHeader className="space-y-3">
-          <CardTitle className="text-2xl font-bold text-center">Choose a new password</CardTitle>
+          <CardTitle className="display text-3xl text-center">Choose a new password</CardTitle>
           {linkStatus === "missing" && (
             <CardDescription className="text-center">
               This reset link is incomplete. Open the link from your email again, or request a new one.
@@ -111,7 +111,7 @@ export default function ResetPasswordPage() {
             </form>
           )}
           <p className="text-center text-sm">
-            <Link href="/auth/forgot-password" className="text-[#FFC107] hover:underline font-semibold">
+            <Link href="/auth/forgot-password" className="text-emerald-800 hover:underline font-semibold">
               Request a new link
             </Link>
           </p>

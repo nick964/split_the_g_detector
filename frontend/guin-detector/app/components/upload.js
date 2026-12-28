@@ -42,8 +42,8 @@ export default function Upload({ onImageUploaded, isLoading }) {
             </button>
           </div>
         ) : (
-          <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center">
-            <p className="text-gray-500 mb-4">Take a picture or select an image</p>
+          <div className="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center">
+            <p className="text-gray-500 mb-4">Photograph the G straight on</p>
             <input
               type="file"
               accept="image/*"
@@ -54,9 +54,9 @@ export default function Upload({ onImageUploaded, isLoading }) {
             />
             <button
               onClick={() => fileInputRef.current.click()}
-              className="bg-black text-white px-6 py-2 rounded-full hover:bg-gray-800 transition-colors"
+              className="pub-button mx-auto transition-colors"
             >
-              Take Picture
+              Take a photo
             </button>
           </div>
         )}
@@ -66,11 +66,11 @@ export default function Upload({ onImageUploaded, isLoading }) {
         <button
           onClick={handleConfirm}
           disabled={isLoading}
-          className={`bg-black text-white px-8 py-3 rounded-full transition-colors ${
-            isLoading ? "opacity-50 cursor-not-allowed" : "hover:bg-gray-800"
+          className={`pub-button mx-auto ${
+            isLoading ? "opacity-50 cursor-not-allowed" : ""
           }`}
         >
-           {isLoading ? "Uploading..." : "Confirm and Analyze!"}
+           {isLoading ? "Uploading..." : "Score my split"}
         </button>
       )}
     </div>

@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { signIn } from "next-auth/react";
 
-export function EmailSignUpForm() {
+export function EmailSignUpForm({ next = "/" }) {
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -52,7 +52,7 @@ export function EmailSignUpForm() {
       await signIn("credentials", {
         email: formData.email,
         password: formData.password,
-        callbackUrl: "/",
+        callbackUrl: next,
       });
     } catch (error) {
       setError(error.message);
